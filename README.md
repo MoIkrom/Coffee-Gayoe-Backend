@@ -1,94 +1,212 @@
-<p align="center">
-  
-  <h1 align='center'>Gayoe Coffee Shop</h1>
-</p>
+# Coffee Gayoe Backend
 
-## About The Project
-
-Authentic Coffee from Aceh
-
-## Built With
-
-![nodejs](https://img.shields.io/badge/nodejs-16-brightgreen)
-![expressjs](https://img.shields.io/badge/expressjs-4-lightgrey)
-![prisma](https://img.shields.io/badge/prisma-orm-2D3748)
-![supabase](https://img.shields.io/badge/supabase-postgresql-3ECF8E)
-
-## ENDPOINT DETAILS
-
-| Endpoint | Methods | Access |
-| --- | --- | --- |
-| `/api/v1/auth` | `POST`, `DELETE` | Login, logout |
-| `/api/v1/auth/refresh` | `POST` | Refresh access and refresh tokens |
-| `/api/v1/auth/password-reset/request` | `POST` | Request a reset email |
-| `/api/v1/auth/password-reset/confirm` | `POST` | Set a new password |
-| `/api/v1/users` | `POST`, `GET` | Public registration; admin user list |
-| `/api/v1/users/:id` | `GET`, `PATCH`, `DELETE` | Admin |
-| `/api/v1/users/profile`, `/api/v1/users/profile/:id` | `GET`, `PATCH` | Authenticated user; own profile or admin |
-| `/api/v1/product` | `GET`, `POST` | Public read; admin create |
-| `/api/v1/product/:id` | `GET`, `PUT`, `DELETE` | Public read; admin update/delete |
-| `/api/v1/transactions` | `GET`, `POST` | Admin list; authenticated create |
-| `/api/v1/transactions/history/:id` | `GET` | Own history or admin |
-| `/api/v1/cart` | `POST` | Authenticated user |
-| `/api/v1/promos` | `GET`, `POST` | Public read; admin create |
-| `/api/v1/promos/:id` | `GET`, `PATCH`, `DELETE` | Public read; admin update/delete |
+REST API for the Coffee Gayoe application. It uses Express, Prisma, Supabase
+PostgreSQL, and Redis for authenticated sessions.
 
 ## Features
 
-1. Authentication system Login,Register with JWT
-2. Form input Validation, hash password.
-3. Searching and Sorting with Pagination.
-4. Page Navigation Handling.
+- User registration and JWT-based login, refresh, and logout
+- Redis-backed sessions and one-time password-reset links
+- Product, promotion, cart, and transaction endpoints
+- Role-based access for administrators
+- Product search, filtering, sorting, and pagination
+- Local image uploads served from `/images`
 
-## Installation
+## Requirements
 
-1. Download this Project or you can type
-   `https://github.com/MoIkrom/Coffee_Gayoe.git`
+- Node.js 18.18 or later
+- npm
+- A PostgreSQL database (Supabase is supported)
+- A reachable Redis instance
 
-```sh
-https://github.com/MoIkrom/Coffee_Gayoe.git
-```
+SMTP credentials and a frontend URL are needed to send password-reset emails.
 
-2. Install NPM packages
+## Getting started
 
-```sh
-$ npm install
-```
-
-3. Add .env
+Clone the repository and install dependencies:
 
 ```sh
-DATABASE_URL="postgresql://postgres:[password]@[host]:5432/postgres?sslmode=require"
-SECRET_KEY="Your JWT secret"
-SECRET_KEY_REFRESH="Your refresh JWT secret"
-ISSUER="Your JWT issuer"
-SMTP_HOST="smtp.gmail.com"
-SMTP_PORT="587"
-SMTP_USER="Your sending email"
-SMTP_PASSWORD="Your email app password"
-MAIL_FROM="Coffee Gayoe <your-sending-email>"
-FRONTEND_URL="https://your-frontend.example"
-REDIS_URL="redis://localhost:6379"
-REDIS_USER=""
-REDIS_PWD=""
+git clone https://github.com/MoIkrom/Coffee-Gayoe.git
+cd Coffee-Gayoe
+npm ci
 ```
 
-4. Generate Prisma and create the Supabase database tables
+Create a local environment file:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+On macOS or Linux, use `cp .env.example .env`.
+
+Set the following values in `.env`:
+
+| Variable             | Required           | Description                                                                                                                                             |
+| -------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`       | Yes                | PostgreSQL connection string beginning with `postgresql://` or `postgres://`. Use a Supabase direct or session-pooler connection for Prisma migrations. |
+| `SECRET_KEY`         | Yes                | Secret used to sign access tokens.                                                                                                                      |
+| `SECRET_KEY_REFRESH` | Yes                | Separate secret used to sign refresh tokens.                                                                                                            |
+| `ISSUER`             | Yes                | JWT issuer value; keep it consistent between runs.                                                                                                      |
+| `REDIS_URL`          | Yes                | Redis URL, for example `redis://localhost:6379`. Use `rediss://` for TLS-enabled Redis.                                                                 |
+| `REDIS_USER`         | No                 | Redis username, if required by your provider.                                                                                                           |
+| `REDIS_PWD`          | No                 | Redis password, if required by your provider.                                                                                                           |
+| `PORT`               | No                 | HTTP port; defaults to `8080`.                                                                                                                          |
+| `SMTP_HOST`          | For password reset | SMTP server hostname.                                                                                                                                   |
+| `SMTP_PORT`          | For password reset | SMTP port; `465` uses TLS, other configured ports use STARTTLS as negotiated by Nodemailer.                                                             |
+| `SMTP_USER`          | For password reset | SMTP account username.                                                                                                                                  |
+| `SMTP_PASSWORD`      | For password reset | SMTP password or provider app password.                                                                                                                 |
+| `MAIL_FROM`          | For password reset | Sender address, for example `Coffee Gayoe <noreply@example.com>`.                                                                                       |
+| `FRONTEND_URL`       | For password reset | Frontend origin used to create the `/reset-password?token=...` link.                                                                                    |
+
+Generate separate JWT secrets instead of using example values:
+
+```sh
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
+
+Run the command twice and use each result for a different secret. Never commit
+`.env` or share its contents.
+
+Generate Prisma Client and apply database migrations:
 
 ```sh
 npm run prisma:generate
 npm run prisma:migrate
-# or deploy an existing migration:
+```
+
+`prisma:migrate` is for development and may prompt to create a migration. To
+apply migrations that already exist in `prisma/migrations` (such as in
+deployment), use:
+
+```sh
 npm run prisma:migrate:deploy
 ```
 
-6. Start App
+Start the API:
 
 ```sh
-   $ npm run dev
+npm run dev
 ```
 
-## Password reset API
+For a regular start without the development watcher, use `npm start`. The API
+defaults to `http://localhost:8080`; set `PORT` to change it. Startup requires a
+valid database configuration and a reachable Redis server.
+
+Useful commands:
+
+| Command                 | Purpose                          |
+| ----------------------- | -------------------------------- |
+| `npm run prisma:studio` | Open Prisma Studio.              |
+| `npm run lint`          | Lint source and route tests.     |
+| `npm run test:routes`   | Run router and HTTP smoke tests. |
+
+## Authentication
+
+Register a standard user:
+
+```http
+POST /api/v1/users
+Content-Type: application/json
+```
+
+```json
+{
+  "username": "Coffee Customer",
+  "email": "customer@example.com",
+  "password": "choose-a-password",
+  "confirmPassword": "choose-a-password",
+  "firstname": "Coffee",
+  "lastname": "Customer"
+}
+```
+
+The profile fields are optional. Public registration always creates a regular
+user; it cannot grant an administrator role.
+
+Log in:
+
+```http
+POST /api/v1/auth
+Content-Type: application/json
+```
+
+```json
+{
+  "email": "customer@example.com",
+  "password": "choose-a-password"
+}
+```
+
+The response contains an access token and a refresh token. Send the access token
+in the `x-access-token` header for authenticated endpoints:
+
+```http
+x-access-token: <access-token>
+```
+
+Refresh tokens using `POST /api/v1/auth/refresh` with
+`{"refreshToken":"<refresh-token>"}`. Log out using `DELETE /api/v1/auth` with
+the access-token header. Refresh rotates the session; use the newly returned
+tokens.
+
+### Creating an administrator
+
+Set `SUPER_ADMIN_USERNAME` and `SUPER_ADMIN_EMAIL` in `.env`, then run:
+
+```sh
+npm run admin:create
+```
+
+Optionally set `SUPER_ADMIN_PASSWORD` before running the script. If omitted,
+the script generates and prints a one-time initial password. Save it securely.
+The script will not overwrite an existing account.
+
+## API endpoints
+
+All API routes use the `/api/v1` prefix. `Public` means no login is needed;
+`User` means a valid access token is required; `Admin` means an authenticated
+administrator is required.
+
+| Endpoint                       | Methods                  | Access                                    |
+| ------------------------------ | ------------------------ | ----------------------------------------- |
+| `/auth`                        | `POST`, `DELETE`         | Public login; logout requires `User`      |
+| `/auth/refresh`                | `POST`                   | Refresh token in request body             |
+| `/auth/password-reset/request` | `POST`                   | Public                                    |
+| `/auth/password-reset/confirm` | `POST`                   | Public                                    |
+| `/users`                       | `POST`, `GET`            | Public registration; `Admin` user listing |
+| `/users/profile`               | `GET`                    | `User`                                    |
+| `/users/profile/:id`           | `PATCH`                  | `User`; own profile or `Admin`            |
+| `/users/:id`                   | `GET`, `PATCH`, `DELETE` | `Admin`                                   |
+| `/product`                     | `GET`, `POST`            | Public read; `Admin` create               |
+| `/product/:id`                 | `GET`, `PUT`, `DELETE`   | Public read; `Admin` update/delete        |
+| `/transactions`                | `GET`, `POST`            | `Admin` list; `User` create               |
+| `/transactions/history/:id`    | `GET`                    | Own history or `Admin`                    |
+| `/cart`                        | `POST`                   | `User`                                    |
+| `/promos`                      | `GET`, `POST`            | Public read; `Admin` create               |
+| `/promos/:id`                  | `GET`, `PATCH`, `DELETE` | Public read; `Admin` update/delete        |
+
+Product, user, and transaction list endpoints accept `page` and `limit` query
+parameters (default page `1`, default limit `20`, maximum limit `100`). Product
+listing also accepts `search`, `category`, `sortField`, and `sortOrder` (`asc`
+or `desc`).
+
+Product create/update requests use `multipart/form-data` with an `image` file.
+Images may be JPG, JPEG, PNG, or WebP and are limited to 5 MB. Uploaded images
+are available under `/images`.
+
+Transaction creation accepts product IDs and quantities; the API calculates
+prices from the database:
+
+```json
+{
+  "items": [{ "product_id": 1, "quantity": 2 }]
+}
+```
+
+Cart creation accepts `product_id`, `qty`, and optional `size` and `delivery`
+fields.
+
+## Password reset
 
 Request a reset email:
 
@@ -98,10 +216,11 @@ Content-Type: application/json
 ```
 
 ```json
-{ "email": "user@example.com" }
+{ "email": "customer@example.com" }
 ```
 
-Set a new password using the token from the email:
+The email link opens the frontend path `/reset-password?token=...`. Submit the
+token and new password to confirm:
 
 ```http
 POST /api/v1/auth/password-reset/confirm
@@ -110,23 +229,32 @@ Content-Type: application/json
 
 ```json
 {
-  "token": "token-from-reset-email",
+  "token": "<token-from-email>",
   "newPassword": "a-new-password",
   "confirmPassword": "a-new-password"
 }
 ```
 
-Reset links expire after 60 minutes and can only be used once. Configure SMTP and
-`FRONTEND_URL` for the email flow; the frontend should read the `token` query
-parameter from `/reset-password` and submit it to the confirm endpoint.
+Passwords must contain at least 8 characters. Reset tokens expire after 60
+minutes and can only be used once. A successful reset invalidates existing
+sessions.
 
-The API requires Redis for login sessions. Set `REDIS_URL` to a reachable Redis
-instance (use `rediss://` for hosted Redis providers requiring TLS). `REDIS_USER`
-and `REDIS_PWD` are optional when credentials are already included in the URL.
-Login sessions are stored in Redis for the lifetime of the access token; logout
-and password reset revoke them.
+## Response format
 
-## Related Project
+Most API responses use this JSON shape:
 
-- Repository Frontend [`here`](https://github.com/MoIkrom/REACT---COFFEE-GAYOE)
-- Repository Mobile Apps [`here`](https://github.com/MoIkrom/New-Coffee-Gayoe/tree/master/GayoeApps)
+```json
+{
+  "status": 200,
+  "msg": "Success",
+  "data": {}
+}
+```
+
+Paginated responses additionally include page, limit, total-page, and
+total-record details in `pagination`. Errors include an HTTP status and message.
+
+## Related projects
+
+- [Coffee Gayoe frontend](https://github.com/MoIkrom/REACT---COFFEE-GAYOE)
+- [Coffee Gayoe mobile app](https://github.com/MoIkrom/New-Coffee-Gayoe/tree/master/GayoeApps)
