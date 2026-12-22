@@ -92,6 +92,14 @@ For a regular start without the development watcher, use `npm start`. The API
 defaults to `http://localhost:8080`; set `PORT` to change it. Startup requires a
 valid database configuration and a reachable Redis server.
 
+### Deploying to Vercel
+
+The included `vercel.json` routes requests to the Express handler exported by
+`index.js`. After deploying, opening the project root (`/`) returns
+`Welcome to Coffee Gayoe API`. Configure the required environment variables in
+Vercel Project Settings rather than uploading or committing `.env`. The welcome
+route does not need a database or Redis connection; API routes that use them do.
+
 Useful commands:
 
 | Command                 | Purpose                          |

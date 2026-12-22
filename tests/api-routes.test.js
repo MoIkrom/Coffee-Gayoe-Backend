@@ -1,6 +1,6 @@
 const assert = require("assert");
 const http = require("http");
-const app = require("../src/app");
+const app = require("../index");
 
 const routeModules = {
   auth: require("../src/routes/rt_authentication"),

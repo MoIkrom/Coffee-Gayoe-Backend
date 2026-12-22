@@ -9,6 +9,7 @@
   "scripts": {
     "start": "node index.js",
     "dev": "npx nodemon index.js",
+    "postinstall": "patch-package",
     "lint": "eslint src tests",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
@@ -17,7 +18,8 @@
     "db:push": "prisma db push",
     "db:reset": "prisma migrate reset",
     "admin:create": "node scripts/create-admin.js",
-    "test:routes": "node tests/api-routes.test.js"
+    "test:routes": "node tests/api-routes.test.js",
+    "test:jwt-runtime": "node tests/jwt-buffer-compat.test.js"
   },
   "repository": {
     "type": "git",
@@ -47,6 +49,7 @@
     "eslint-config-prettier": "^8.5.0",
     "eslint-plugin-prettier": "^4.2.1",
     "nodemon": "^2.0.12",
+    "patch-package": "^8.0.1",
     "prettier": "^2.7.1",
     "prisma": "^6.19.0"
   }

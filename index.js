@@ -33,7 +33,11 @@ async function startServer() {
   process.once("SIGTERM", shutdown);
 }
 
-startServer().catch((error) => {
-  console.error("Unable to start API:", error.message);
-  process.exitCode = 1;
-});
+if (require.main === module) {
+  startServer().catch((error) => {
+    console.error("Unable to start API:", error.message);
+    process.exitCode = 1;
+  });
+}
+
+module.exports = app;
