@@ -6,10 +6,10 @@ const prisma = require("./src/config/prisma");
 const port = Number(process.env.PORT) || 8080;
 
 async function startServer() {
-  // if (!process.env.REDIS_URL) {
-  //   throw new Error("REDIS_URL must be configured before starting the API");
-  // }
-  // await redis.connect();
+  if (!process.env.REDIS_URL) {
+    throw new Error("REDIS_URL must be configured before starting the API");
+  }
+  await redis.connect();
 
   const server = app.listen(port, () => {
     console.log(`Server is running at port ${port}`);
