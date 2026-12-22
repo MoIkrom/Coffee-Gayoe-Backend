@@ -1,28 +1,25 @@
-const redis = require("redis");
+const { createClient } = require("redis");
 
-const client = redis.createClient({
-  url: process.env.REDIS_URL,
-  username: process.env.REDIS_USER,
-  password: process.env.REDIS_PWD,
+const redisUrl = process.env.REDIS_URL;
+
+const client = createClient({
+  url: redisUrl || "redis://localhost:6379",
+  username: process.env.REDIS_USER || undefined,
+  password: process.env.REDIS_PWD || undefined,
+  socket: {
+    reconnectStrategy: (retries) =>
+      retries < 5
+        ? Math.min(retries * 200, 1000)
+        : new Error("Redis connection failed"),
+  },
 });
 
-client.on("connect", () => {
-  console.log("Client connected to redis....");
+client.on("error", (error) => {
+  console.error("Redis client error:", error.message);
 });
+
 client.on("ready", () => {
-  console.log("Client connected to redis ready to use....");
+  console.log("Redis connection ready");
 });
-client.on("error", (err) => {
-  console.log(err.message);
-});
-client.on("end", () => {
-  console.log("Client disconnected from redis");
-});
-
-process.on("SIGINT", () => {
-  client.quit();
-});
-
-client.connect().then();
 
 module.exports = client;

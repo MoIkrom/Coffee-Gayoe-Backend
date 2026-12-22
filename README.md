@@ -11,17 +11,27 @@ Authentic Coffee from Aceh
 
 ![nodejs](https://img.shields.io/badge/nodejs-16-brightgreen)
 ![expressjs](https://img.shields.io/badge/expressjs-4-lightgrey)
-![postgreSQL](https://img.shields.io/badge/postgreSQL-11-blue)
+![prisma](https://img.shields.io/badge/prisma-orm-2D3748)
+![supabase](https://img.shields.io/badge/supabase-postgresql-3ECF8E)
 
 ## ENDPOINT DETAILS
 
-| Endpoint     |            Method             | Info         |
-| ------------ | :---------------------------: | :----------- |
-| /auth        |        `POST` `DELETE`        | Auth         |
-| /users       | `POST` `GET` `PATCH` `DELETE` | Users        |
-| /products    | `POST` `GET` `PATCH` `DELETE` | Products     |
-| /promos      | `POST` `GET` `PATCH` `DELETE` | Promos       |
-| /transaction | `POST` `GET` `PATCH` `DELETE` | Transactions |
+| Endpoint | Methods | Access |
+| --- | --- | --- |
+| `/api/v1/auth` | `POST`, `DELETE` | Login, logout |
+| `/api/v1/auth/refresh` | `POST` | Refresh access and refresh tokens |
+| `/api/v1/auth/password-reset/request` | `POST` | Request a reset email |
+| `/api/v1/auth/password-reset/confirm` | `POST` | Set a new password |
+| `/api/v1/users` | `POST`, `GET` | Public registration; admin user list |
+| `/api/v1/users/:id` | `GET`, `PATCH`, `DELETE` | Admin |
+| `/api/v1/users/profile`, `/api/v1/users/profile/:id` | `GET`, `PATCH` | Authenticated user; own profile or admin |
+| `/api/v1/product` | `GET`, `POST` | Public read; admin create |
+| `/api/v1/product/:id` | `GET`, `PUT`, `DELETE` | Public read; admin update/delete |
+| `/api/v1/transactions` | `GET`, `POST` | Admin list; authenticated create |
+| `/api/v1/transactions/history/:id` | `GET` | Own history or admin |
+| `/api/v1/cart` | `POST` | Authenticated user |
+| `/api/v1/promos` | `GET`, `POST` | Public read; admin create |
+| `/api/v1/promos/:id` | `GET`, `PATCH`, `DELETE` | Public read; admin update/delete |
 
 ## Features
 
@@ -48,23 +58,73 @@ $ npm install
 3. Add .env
 
 ```sh
-   DB_PORT = 8080
-   DB_HOST_DEV="Your DB_HOST"
-   DB_USER_DEV="Your DB_USER_DEV"
-   DB_NAME_DEV="Your DB_NAME_DEV"
-   DB_PASS_DEV="Your DB_PASS_DEV"
-   DB_PORT="Your DB_PORT"
-   SECRET_KEY="Your SECRET_KEY"
-   ISSUER = "Your ISSUER"
+DATABASE_URL="postgresql://postgres:[password]@[host]:5432/postgres?sslmode=require"
+SECRET_KEY="Your JWT secret"
+SECRET_KEY_REFRESH="Your refresh JWT secret"
+ISSUER="Your JWT issuer"
+SMTP_HOST="smtp.gmail.com"
+SMTP_PORT="587"
+SMTP_USER="Your sending email"
+SMTP_PASSWORD="Your email app password"
+MAIL_FROM="Coffee Gayoe <your-sending-email>"
+FRONTEND_URL="https://your-frontend.example"
+REDIS_URL="redis://localhost:6379"
+REDIS_USER=""
+REDIS_PWD=""
 ```
 
-4. Start App
+4. Generate Prisma and create the Supabase database tables
+
+```sh
+npm run prisma:generate
+npm run prisma:migrate
+# or deploy an existing migration:
+npm run prisma:migrate:deploy
+```
+
+6. Start App
 
 ```sh
    $ npm run dev
 ```
 
-5. Gayoe Coffee is Running
+## Password reset API
+
+Request a reset email:
+
+```http
+POST /api/v1/auth/password-reset/request
+Content-Type: application/json
+```
+
+```json
+{ "email": "user@example.com" }
+```
+
+Set a new password using the token from the email:
+
+```http
+POST /api/v1/auth/password-reset/confirm
+Content-Type: application/json
+```
+
+```json
+{
+  "token": "token-from-reset-email",
+  "newPassword": "a-new-password",
+  "confirmPassword": "a-new-password"
+}
+```
+
+Reset links expire after 60 minutes and can only be used once. Configure SMTP and
+`FRONTEND_URL` for the email flow; the frontend should read the `token` query
+parameter from `/reset-password` and submit it to the confirm endpoint.
+
+The API requires Redis for login sessions. Set `REDIS_URL` to a reachable Redis
+instance (use `rediss://` for hosted Redis providers requiring TLS). `REDIS_USER`
+and `REDIS_PWD` are optional when credentials are already included in the URL.
+Login sessions are stored in Redis for the lifetime of the access token; logout
+and password reset revoke them.
 
 ## Related Project
 

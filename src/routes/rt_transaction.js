@@ -1,6 +1,7 @@
 const express = require("express");
-
 const transactionstRouter = express.Router();
+const isLogin = require("../middlewares/isLogin");
+const allowedRole = require("../middlewares/M_allowedRole");
 
 const {
   createTransaction,
@@ -8,11 +9,8 @@ const {
   getHistory,
 } = require("../controllers/C_transaction");
 
-transactionstRouter.get("/", getTransaction);
-transactionstRouter.post("/", createTransaction);
-transactionstRouter.get("/history/:id", getHistory);
-// transactionstRouter.post("/", isLogin(), allowedRole("admin", "user"), create);
-// transactionstRouter.patch("/:id", isLogin(), allowedRole("admin"), edit);
-// transactionstRouter.delete("/:id", isLogin(), allowedRole("admin"), drop);
+transactionstRouter.get("/", isLogin(), allowedRole("admin"), getTransaction);
+transactionstRouter.post("/", isLogin(), createTransaction);
+transactionstRouter.get("/history/:id", isLogin(), getHistory);
 
 module.exports = transactionstRouter;

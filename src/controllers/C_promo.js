@@ -1,205 +1,173 @@
-// const repovoucher = require("../repo/R_promo");
-// const sendResponse = require("../helpers/wrapper");
-// //Get
-// const get = async (req, res) => {
-//   try {
-//     const response = await repovoucher.getvoucher();
-//     res.status(200).json({
-//       result: response.rows,
-//     });
-//   } catch (error) {
-//     res.status(500).json({
-//       msg: "Internal server Error",
-//     });
-//   }
-// };
-// const create = async (req, res) => {
-//   try {
-//     const response = await repovoucher.createvoucher(req.body, req.file.secure_url);
-//     sendResponse.success(res, 200, {
-//       msg: (response.text = "Create Succes"),
-//       data: response.rows,
-//     });
-//   } catch (err) {
-//     sendResponse.error(res, 500, "Internal Server Error");
-//   }
-// };
-// const edit = async (req, res) => {
-//   try {
-//     const response = await repovoucher.editvoucher(req.body, req.params);
-//     sendResponse.success(res, 200, {
-//       msg: (response.text = "Promo has been change"),
-//     });
-//   } catch (err) {
-//     sendResponse.error(res, 500, "Internal Server Error");
-//   }
-// };
-// const drop = async (req, res) => {
-//   try {
-//     const result = await repovoucher.deletevoucher(req.params);
-//     sendResponse.success(res, 200, {
-//       msg: "Delete Success",
-//       data: result.rows,
-//     });
-//   } catch (obJerr) {
-//     const statusCode = obJerr.statusCode || 500;
-//     sendResponse.error(res, statusCode, " Internal Server Error");
-//   }
-// };
-// const search = async (req, res) => {
-//   try {
-//     const response = await repovoucher.searchvoucher(req.query);
-//     res.status(200).json({
-//       result: response.rows,
-//     });
-//   } catch (error) {
-//     res.status(500).json({
-//       msg: "Internal server Error",
-//     });
-//   }
-// };
-// const voucherControler = {
-//   get,
-//   create,
-//   edit,
-//   drop,
-//   search,
-// };
+const wrapper = require("../helpers/wrapper");
+const respondError = require("../helpers/respondError");
+const promoRepo = require("../repo/R_promo");
 
-// module.exports = voucherControler;
+function validDate(value) {
+  return (
+    value === undefined ||
+    value === null ||
+    value === "" ||
+    !Number.isNaN(new Date(value).getTime())
+  );
+}
 
-// // ===================================================
+function validId(value) {
+  const id = Number(value);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
 
-// // const promoRepo = require("../repo/R_promo");
+module.exports = {
+  getAll: async (req, res) => {
+    try {
+      const data = await promoRepo.getAll();
+      return wrapper.response(res, 200, "Promos retrieved", data);
+    } catch (error) {
+      return respondError(res, error);
+    }
+  },
 
-// // module.exports = {
-// //   get: async (req, res) => {
-// //     try {
-// //       const response = await promoRepo.getPromo(req.query);
-// //       res.status(200).json({
-// //         result: response.rows,
-// //       });
-// //     } catch (err) {
-// //       res.status(500).json({
-// //         msg: "Internal Server Error",
-// //       });
-// //     }
-// //   },
-// //   create: async (req, res) => {
-// //     try {
-// //       const response = await promoRepo.createPromo(req.body);
-// //       res.status(201).json({
-// //         result: response,
-// //       });
-// //     } catch (err) {
-// //       res.status(500).json({ msg: "Internal Server Error" });
-// //     }
-// //   },
-// //   edit: async (req, res) => {
-// //     try {
-// //       const response = await promoRepo.editPromo(req.body, req.params);
-// //       res.status(200).json({ result: response });
-// //     } catch (err) {
-// //       res.status(500).json({ msg: "Internal Server Error" });
-// //     }
-// //   },
-// //   drop: async (req, res) => {
-// //     try {
-// //       const result = await promoRepo.deletePromo(req.params);
-// //       res.status(200).json({ result });
-// //     } catch (err) {
-// //       res.status(500).json({ msg: "Internal Server Error" });
-// //     }
-// //   },
-// // };
+  getById: async (req, res) => {
+    const id = validId(req.params.id);
+    if (!id) {
+      return wrapper.response(res, 400, "Invalid promo ID", null);
+    }
+    try {
+      const promo = await promoRepo.getById(id);
+      if (!promo) {
+        return wrapper.response(res, 404, "Promo not found", null);
+      }
+      return wrapper.response(res, 200, "Promo retrieved", promo);
+    } catch (error) {
+      return respondError(res, error);
+    }
+  },
 
-// // const promoRepo = require("../repo/R_promo");
-// // const { getPromotion, getSinglePromotionFromServer, createNewPromotion, deletePromotion, updatePromotion } = promoRepo;
-// // const { successResponse, errorResponse } = require("../helpers/response");
-// // //
+  create: async (req, res) => {
+    const {
+      promo_name,
+      code,
+      valid,
+      discount,
+      description,
+      price,
+      image,
+      product_id,
+    } = req.body || {};
+    if (
+      typeof code !== "string" ||
+      !code.trim() ||
+      !Number.isSafeInteger(Number(discount)) ||
+      Number(discount) < 0 ||
+      !validDate(valid)
+    ) {
+      return wrapper.response(
+        res,
+        400,
+        "Valid code, non-negative integer discount, and date are required",
+        null
+      );
+    }
+    if (
+      price !== undefined &&
+      price !== null &&
+      (!Number.isSafeInteger(Number(price)) || Number(price) < 0)
+    ) {
+      return wrapper.response(res, 400, "Invalid promo price", null);
+    }
+    if (
+      product_id !== undefined &&
+      product_id !== null &&
+      !validId(product_id)
+    ) {
+      return wrapper.response(res, 400, "Invalid product_id", null);
+    }
+    try {
+      const promo = await promoRepo.create({
+        promo_name,
+        code: code.trim().toUpperCase(),
+        valid,
+        discount,
+        description,
+        price,
+        image,
+        product_id,
+      });
+      return wrapper.response(res, 201, "Promo created", promo);
+    } catch (error) {
+      return respondError(res, error);
+    }
+  },
 
-// // module.exports = {
-// //   getAllPromotions: (req, res) => {
-// //     getPromotion(req.query)
-// //       .then((result) => {
-// //         const { totalData, totalPage, data } = result;
-// //         const meta = {
-// //           totalData,
-// //           totalPage,
-// //           route: `/promotion${req.route.path}?)`,
-// //           query: req.query,
-// //           page: Number(req.query.page),
-// //         };
-// //         successResponse(res, 200, data, meta);
-// //       })
-// //       .catch((error) => {
-// //         console.log(error);
-// //         const { err, status } = error;
-// //         errorResponse(res, status, err);
-// //       });
-// //   },
-// //   getPromotionById: (req, res) => {
-// //     const id = req.params.id;
-// //     getSinglePromotionFromServer(id)
-// //       .then(({ data }) => {
-// //         res.status(200).json({
-// //           data,
-// //           err: null,
-// //         });
-// //       })
-// //       .catch((error) => {
-// //         const { err, status } = error;
-// //         errorResponse(res, status, err);
-// //       });
-// //   },
-// //   postNewPromotion: (req, res) => {
-// //     const { file } = req;
-// //     let image;
-// //     if (file) {
-// //       image = file.path.replace("public", "").replace(/\\/g, "/");
-// //     }
-// //     createNewPromotion(req.body, image)
-// //       .then(({ data }) => {
-// //         res.status(200).json({
-// //           meassage: "Promotion Created",
-// //           data,
-// //         });
-// //       })
-// //       .catch(({ status, err }) => {
-// //         res.status(status).json({
-// //           err,
-// //           data: [],
-// //         });
-// //       });
-// //   },
-// //   deletePromotionById: (req, res) => {
-// //     const id = req.params.id;
-// //     deletePromotion(id)
-// //       .then(({ data }) => {
-// //         res.status(200).json({
-// //           data: data.rowCount,
-// //           msg: "Delete Success",
-// //           err: null,
-// //         });
-// //       })
-// //       .catch((error) => {
-// //         const { err, status } = error;
-// //         errorResponse(res, status, err);
-// //       });
-// //   },
-// //   updatePromotionById: (req, res) => {
-// //     const id = req.params.id;
-// //     updatePromotion(id, req.body)
-// //       .then(({ data }) => {
-// //         res.status(200).json({
-// //           data: data.rowCount,
-// //           msg: "Update Success",
-// //           err: null,
-// //         });
-// //       })
-// //       .catch((error) => {
-// //         const { err, status } = error;
-// //         errorResponse(res, status, err);
-// //       });
-// //   },
-// // };
+  update: async (req, res) => {
+    const id = validId(req.params.id);
+    if (!id) {
+      return wrapper.response(res, 400, "Invalid promo ID", null);
+    }
+    const data = { ...(req.body || {}) };
+    if (data.code !== undefined) {
+      if (typeof data.code !== "string" || !data.code.trim()) {
+        return wrapper.response(res, 400, "Invalid promo code", null);
+      }
+      data.code = data.code.trim().toUpperCase();
+    }
+    if (
+      data.discount !== undefined &&
+      (!Number.isSafeInteger(Number(data.discount)) ||
+        Number(data.discount) < 0)
+    ) {
+      return wrapper.response(res, 400, "Invalid discount", null);
+    }
+    if (data.valid !== undefined && !validDate(data.valid)) {
+      return wrapper.response(res, 400, "Invalid valid date", null);
+    }
+    if (
+      data.product_id !== undefined &&
+      data.product_id !== null &&
+      !validId(data.product_id)
+    ) {
+      return wrapper.response(res, 400, "Invalid product_id", null);
+    }
+    if (
+      data.price !== undefined &&
+      data.price !== null &&
+      (!Number.isSafeInteger(Number(data.price)) || Number(data.price) < 0)
+    ) {
+      return wrapper.response(res, 400, "Invalid promo price", null);
+    }
+    if (
+      !Object.keys(data).some((key) =>
+        [
+          "promo_name",
+          "code",
+          "valid",
+          "discount",
+          "description",
+          "price",
+          "image",
+          "product_id",
+        ].includes(key)
+      )
+    ) {
+      return wrapper.response(res, 400, "No promo fields supplied", null);
+    }
+    try {
+      const promo = await promoRepo.update(id, data);
+      return wrapper.response(res, 200, "Promo updated", promo);
+    } catch (error) {
+      return respondError(res, error);
+    }
+  },
+
+  delete: async (req, res) => {
+    const id = validId(req.params.id);
+    if (!id) {
+      return wrapper.response(res, 400, "Invalid promo ID", null);
+    }
+    try {
+      await promoRepo.delete(id);
+      return wrapper.response(res, 200, "Promo deleted", null);
+    } catch (error) {
+      return respondError(res, error);
+    }
+  },
+};

@@ -1,164 +1,109 @@
-const supabase = require("../config/supabase");
+const prisma = require("../config/prisma");
+const { revokeUserSessions } = require("../helpers/redisSessions");
 
 module.exports = {
-  getAllUser: (offset, limit) =>
-    new Promise((resolve, reject) => {
-      supabase
-        .from("users")
-        .select("id, email, username, created_at")
-        .range(offset, offset + limit - 1)
-        .then((result) => {
-          if (!result.error) {
-            resolve(result);
-          } else {
-            reject(result);
-          }
-        });
-    }),
-  Register: (data) =>
-    new Promise((resolve, reject) => {
-      supabase
-        .from("users")
-        .insert([data])
-        .select("id, email, username, role")
-        .then((result) => {
-          if (!result.error) {
-            resolve(result);
-          } else {
-            reject(result);
-          }
-        });
-    }),
-  RegisterProfile: (data) =>
-    new Promise((resolve, reject) => {
-      supabase
-        .from("profile")
-        .insert([data])
-        .select("user_id, firstname, lastname, address, date_of_birth")
-        .then((result) => {
-          if (!result.error) {
-            resolve(result);
-          } else {
-            reject(result);
-          }
-        });
-    }),
+  getAllUser: async (offset, limit) => {
+    const data = await prisma.user.findMany({
+      skip: offset,
+      take: limit,
+      select: {
+        id: true,
+        email: true,
+        username: true,
+        role: true,
+        createdAt: true,
+      },
+      orderBy: { id: "asc" },
+    });
+    return { status: 200, data };
+  },
+  Register: async (data, profile) => {
+    const created = await prisma.user.create({
+      data: {
+        ...data,
+        profile: {
+          create: {
+            firstname: profile.firstname,
+            lastname: profile.lastname,
+            address: profile.address,
+            dateOfBirth: profile.date_of_birth
+              ? new Date(profile.date_of_birth)
+              : null,
+            phoneNumber: profile.phone_number,
+          },
+        },
+      },
+      select: {
+        id: true,
+        email: true,
+        username: true,
+        role: true,
+      },
+    });
+    return { status: 201, data: [created] };
+  },
+  EditUser: async (id, data) => {
+    if (data.role !== undefined) {
+      await revokeUserSessions(Number(id));
+    }
+    const updated = await prisma.user.update({
+      where: { id: Number(id) },
+      data,
+      select: {
+        id: true,
+        email: true,
+        username: true,
+        role: true,
+        createdAt: true,
+      },
+    });
+    return { status: 200, data: [updated] };
+  },
+  EditProfile: async (id, data) => {
+    const profileData = {
+      firstname: data.firstname,
+      lastname: data.lastname,
+      address: data.address,
+      dateOfBirth: data.date_of_birth
+        ? new Date(data.date_of_birth)
+        : data.date_of_birth,
+      phoneNumber: data.phone_number,
+      image: data.image,
+    };
 
-  EditUser: (id, data) =>
-    new Promise((resolve, reject) => {
-      supabase
-        .from("users")
-        .update(data)
-        .select("id, email, username, role, created_at")
-        .eq("id", id)
-        .then((result) => {
-          if (!result.error) {
-            resolve(result);
-          } else {
-            reject(result);
-          }
-        });
-    }),
-
-  EditProfile: (id, data) =>
-    new Promise((resolve, reject) => {
-      supabase
-        .from("profile")
-        .update([data])
-        .select("*")
-        .eq("user_id", id)
-        .then((result) => {
-          if (!result.error) {
-            resolve(result);
-          } else {
-            reject(result);
-          }
-        });
-    }),
-
-  deleteUser: (id) =>
-    new Promise((resolve, reject) => {
-      supabase
-        .from("users")
-        .delete()
-        .select()
-        .eq("id", id)
-        .then((result) => {
-          if (!result.error) {
-            resolve(result);
-          } else {
-            reject(result);
-          }
-        });
-    }),
-
-  getUsersById: (id) =>
-    new Promise((resolve, reject) => {
-      supabase
-        .from("users")
-        .select("id, username, email")
-        .eq("id", id)
-        .then((result) => {
-          if (!result.error) {
-            resolve(result);
-          } else {
-            reject(result);
-          }
-        });
-    }),
-
-  getUserByEmail: (email) => {
-    return new Promise((resolve, reject) => {
-      supabase
-        .from("users")
-        .select("*")
-        .eq("email", email)
-        .then((result) => {
-          if (!result.error) {
-            resolve(result);
-          } else {
-            reject(result);
-          }
-        });
+    return prisma.profile.upsert({
+      where: { userId: Number(id) },
+      create: {
+        userId: Number(id),
+        ...profileData,
+      },
+      update: profileData,
     });
   },
-  getProfile: (id) =>
-    new Promise((resolve, reject) => {
-      supabase
-        .from("users")
-        .select(
-          `id,
-         username,
-         email,
-         profile (
-           firstname,
-           lastname,
-           image, 
-           address,
-           phone_number
-         )`
-        )
-        .eq("id", id)
-        .then((result) => {
-          if (!result.error) {
-            resolve(result.data); // Mengambil data hasil query
-          } else {
-            reject(result.error); // Menangani error jika ada
-          }
-        });
-    }),
-
-  getCountUser: () =>
-    new Promise((resolve, reject) => {
-      supabase
-        .from("users")
-        .select("*", { count: "exact" })
-        .then((result) => {
-          if (!result.error) {
-            resolve(result.count);
-          } else {
-            reject(result);
-          }
-        });
-    }),
+  deleteUser: async (id) => {
+    await revokeUserSessions(Number(id));
+    const data = await prisma.user.delete({ where: { id: Number(id) } });
+    return { status: 200, data: [data] };
+  },
+  getUserByEmail: async (email) => {
+    const data = await prisma.user.findFirst({
+      where: { email: { equals: email, mode: "insensitive" } },
+    });
+    return { status: data ? 200 : 404, data: data ? [data] : [] };
+  },
+  getProfile: async (id) => {
+    const data = await prisma.user.findUnique({
+      where: { id: Number(id) },
+      select: {
+        id: true,
+        username: true,
+        email: true,
+        role: true,
+        createdAt: true,
+        profile: true,
+      },
+    });
+    return { status: data ? 200 : 404, data: data ? [data] : [] };
+  },
+  getCountUser: () => prisma.user.count(),
 };

@@ -1,11 +1,17 @@
 const authRouter = require("express").Router();
-const { login, logout } = require("../controllers/C_authentication");
+const {
+  login,
+  logout,
+  requestPasswordReset,
+  resetPassword,
+  refresh,
+} = require("../controllers/C_authentication");
 const isLogin = require("../middlewares/isLogin");
-const { body } = require("../middlewares/M_validate");
 
-//login
 authRouter.post("/", login);
-// logout
+authRouter.post("/refresh", refresh);
+authRouter.post("/password-reset/request", requestPasswordReset);
+authRouter.post("/password-reset/confirm", resetPassword);
 authRouter.delete("/", isLogin(), logout);
 
 module.exports = authRouter;

@@ -1,29 +1,14 @@
-module.exports = (...allowedRole) => {
-  return (req, res, next) => {
-    const payload = req.userPayload;
-    let isAllowed = false;
-    for (let role of allowedRole) {
-      if (role !== payload.role) continue;
-      isAllowed = true;
-      break;
+module.exports =
+  (...allowedRoles) =>
+  (req, res, next) => {
+    const role = req.userPayload?.role;
+    if (!role) {
+      return res
+        .status(401)
+        .json({ msg: "Authentication required", data: null });
     }
-    if (!isAllowed) return res.status(403).json({ msg: "Forbidden", data: null });
-    next();
+    if (!allowedRoles.includes(role)) {
+      return res.status(403).json({ msg: "Forbidden", data: null });
+    }
+    return next();
   };
-};
-
-// =======================================================
-
-// module.exports = (...allowedRole) => {
-//   return (req, res, next) => {
-//     const payload = req.userPayload;
-//     let isAllowed = false;
-//     for (let role of allowedRole) {
-//       if (role !== payload.role) continue;
-//       isAllowed = true;
-//       break;
-//     }
-//     if (!isAllowed) return res.status(403).json({ msg: "Forbidden", data: null });
-//     next();
-//   };
-// };

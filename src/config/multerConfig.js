@@ -1,38 +1,35 @@
 const multer = require("multer");
+const crypto = require("crypto");
 const path = require("path");
 
-// Konfigurasi Multer untuk menyimpan file
 const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    cb(null, "images/"); // Tentukan folder penyimpanan file
-  },
-  filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname); // Ambil ekstensi file
-    const fileName = `${Date.now()}-${path.basename(
-      file.originalname,
-      ext
-    )}${ext}`; // Gabungkan timestamp dengan nama file tanpa ekstensi ganda
-    cb(null, fileName); // Simpan file dengan nama unik
+  destination: path.resolve(__dirname, "..", "..", "images"),
+  filename: (req, file, callback) => {
+    const extension = path.extname(file.originalname).toLowerCase();
+    callback(
+      null,
+      `${Date.now()}-${crypto.randomBytes(8).toString("hex")}${extension}`
+    );
   },
 });
 
-const upload = multer({
-  storage: storage,
-  fileFilter: (req, file, cb) => {
-    const filetypes = /jpg|jpeg|png|gif/;
-    const extname = filetypes.test(
-      path.extname(file.originalname).toLowerCase()
-    );
-    const mimetype = filetypes.test(file.mimetype);
+module.exports = multer({
+  storage,
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (req, file, callback) => {
+    const allowedTypes = {
+      ".jpg": "image/jpeg",
+      ".jpeg": "image/jpeg",
+      ".png": "image/png",
+      ".webp": "image/webp",
+    };
+    const extension = path.extname(file.originalname).toLowerCase();
 
-    if (extname && mimetype) {
-      return cb(null, true);
+    if (allowedTypes[extension] === file.mimetype) {
+      return callback(null, true);
     }
-    cb(
-      new Error("Invalid file type. Only JPG, JPEG, PNG, and GIF are allowed."),
-      false
-    );
+    const error = new Error("Only JPG, PNG, and WebP image files are allowed");
+    error.status = 400;
+    return callback(error);
   },
-}).single("image"); // 'profile_picture' adalah nama field file di form-data
-
-module.exports = { upload };
+});

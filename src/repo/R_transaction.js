@@ -1,160 +1,92 @@
-const supabase = require("../config/supabase");
+const prisma = require("../config/prisma");
 
 module.exports = {
-  createTransactions: (data, items) =>
-    new Promise((resolve, reject) => {
-      // Insert transaksi utama ke tabel transactions
-      supabase
-        .from("transactions")
-        .insert([
-          {
-            user_id: data.user_id,
-            total_belanja: data.total_belanja,
-            status: data.status,
-          },
-        ])
-        .select("*")
-        .then((result) => {
-          if (result.error) {
-            return reject(result.error);
-          }
+  createTransactions: async (userId, items) => {
+    const productIds = [
+      ...new Set(items.map((item) => Number(item.product_id))),
+    ];
+    const products = await prisma.product.findMany({
+      where: { id: { in: productIds } },
+      select: { id: true, price: true },
+    });
+    const productsById = new Map(
+      products.map((product) => [product.id, product])
+    );
+    if (productsById.size !== productIds.length) {
+      const error = new Error("One or more products do not exist");
+      error.status = 400;
+      throw error;
+    }
 
-          // Ambil ID transaksi yang baru saja dimasukkan
-          const transactionId = result.data[0].id;
+    const transactionItems = items.map((item) => {
+      const productId = Number(item.product_id);
+      const quantity = Number(item.quantity);
+      return {
+        productId,
+        quantity,
+        price: productsById.get(productId).price,
+      };
+    });
+    const totalBelanja = transactionItems.reduce(
+      (total, item) => total + item.price * item.quantity,
+      0
+    );
+    if (!Number.isSafeInteger(totalBelanja) || totalBelanja > 2147483647) {
+      const error = new Error("Transaction total exceeds the supported range");
+      error.status = 400;
+      throw error;
+    }
 
-          // Menyusun data untuk tabel transaction_items berdasarkan items
-          const itemsData = items.map((item) => ({
-            transaction_id: transactionId,
-            product_id: item.product_id,
-            quantity: item.quantity,
-            price: 1000, // Misalnya harga per item, ganti sesuai dengan kebutuhan
-          }));
-
-          // Insert data ke tabel transaction_items
-          supabase
-            .from("transaction_items")
-            .insert(itemsData)
-            .select("*")
-            .then((itemsResult) => {
-              if (itemsResult.error) {
-                reject(itemsResult.error);
-              } else {
-                resolve({
-                  transaction: result.data[0],
-                  items: itemsResult.data,
-                });
-              }
-            })
-            .catch((itemsError) => reject(itemsError));
-        })
-        .catch((error) => reject(error));
-    }),
-
+    const transaction = await prisma.transaction.create({
+      data: {
+        userId: Number(userId),
+        totalBelanja,
+        status: "pending",
+        items: { create: transactionItems },
+      },
+      include: { items: true },
+    });
+    return { transaction };
+  },
   getTransactionDetails: (transactionId) =>
-    new Promise((resolve, reject) => {
-      // Ambil data transaksi beserta itemnya
-      supabase
-        .from("transactions")
-        .select("*, transaction_items(*)")
-        .eq("id", transactionId)
-        .then((result) => {
-          if (result.error) {
-            reject(result.error);
-          } else {
-            resolve(result.data[0]);
-          }
-        })
-        .catch((error) => reject(error));
+    prisma.transaction.findUnique({
+      where: { id: Number(transactionId) },
+      include: {
+        items: { include: { product: true } },
+        user: { select: { id: true, username: true, email: true } },
+      },
     }),
-
-  getCountTransactions: () =>
-    new Promise((resolve, reject) => {
-      supabase
-        .from("transactions")
-        .select("*", { count: "exact" })
-        .then((result) => {
-          if (!result.error) {
-            resolve(result.count);
-          } else {
-            reject(result);
-          }
-        });
-    }),
-  getAllTransactions: (offset, limit) =>
-    new Promise((resolve, reject) => {
-      supabase
-        .from("transactions")
-        .select("*")
-        .range(offset, offset + limit - 1)
-        .then((result) => {
-          if (!result.error) {
-            resolve(result);
-          } else {
-            reject(result);
-          }
-        });
-    }),
-  getCountHistory: () =>
-    new Promise((resolve, reject) => {
-      supabase
-        .from("transactions")
-        .select("*", { count: "exact" })
-        .then((result) => {
-          if (!result.error) {
-            resolve(result.count);
-          } else {
-            reject(result);
-          }
-        });
-    }),
-  getHistory: (id, offset, limit) =>
-    new Promise((resolve, reject) => {
-      supabase
-        .from("transactions")
-        .select(
-          `
-          id, 
-          total_belanja,
-          created_at,
-          transaction_items( 
-          quantity,
-            products(
-              product_name,
-              price,
-              image
-                    )
-          )
-          `
-        )
-        .eq("user_id", id)
-        .order("created_at", { ascending: false })
-        .then((result) => {
-          if (!result.error) {
-            resolve(result);
-          } else {
-            reject(result);
-          }
-        });
-    }),
-  getDetailHistory: (id, offset, limit) =>
-    new Promise((resolve, reject) => {
-      supabase
-        .from("transaction_items")
-        .select(
-          `products(
-              product_name,
-              price,
-              image
-                   )
-          `
-        )
-        .eq("user_id", id)
-        .then((result) => {
-          if (!result.error) {
-            resolve(result);
-          } else {
-            reject(result);
-          }
-        });
-    }),
+  getCountTransactions: () => prisma.transaction.count(),
+  getAllTransactions: async (offset, limit) => {
+    const data = await prisma.transaction.findMany({
+      skip: offset,
+      take: limit,
+      include: {
+        items: { include: { product: true } },
+        user: { select: { id: true, username: true, email: true } },
+      },
+      orderBy: { createdAt: "desc" },
+    });
+    return { status: 200, data };
+  },
+  getCountHistory: (userId) =>
+    prisma.transaction.count({ where: { userId: Number(userId) } }),
+  getHistory: async (id, offset, limit) => {
+    const data = await prisma.transaction.findMany({
+      where: { userId: Number(id) },
+      skip: offset,
+      take: limit,
+      orderBy: { createdAt: "desc" },
+      include: {
+        items: {
+          include: {
+            product: {
+              select: { productName: true, price: true, image: true },
+            },
+          },
+        },
+      },
+    });
+    return { status: 200, data };
+  },
 };

@@ -1,0 +1,155 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  user
+  admin
+}
+
+model User {
+  id        Int      @id @default(autoincrement())
+  username  String
+  email     String   @unique
+  password  String
+  role      UserRole @default(user)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  profile      Profile?
+  transactions Transaction[]
+  tokens       Token[]
+  carts        Cart[]
+  passwordResetTokens PasswordResetToken[]
+
+  @@map("users")
+}
+
+model Profile {
+  userId      Int       @id @map("user_id")
+  firstname   String?
+  lastname    String?
+  address     String?
+  phoneNumber String?   @map("phone_number")
+  dateOfBirth DateTime? @map("date_of_birth")
+  image       String?
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("profile")
+}
+
+model Product {
+  id          Int      @id @default(autoincrement())
+  productName String   @map("product_name")
+  price       Int
+  stock       Int      @default(0)
+  size        String?
+  category    String?
+  image       String?
+  description String?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at")
+
+  transactionItems TransactionItem[]
+  promos           Promo[]
+  carts            Cart[]
+
+  @@map("products")
+}
+
+model Promo {
+  id          Int       @id @default(autoincrement())
+  promoName   String?   @map("promo_name")
+  code        String    @unique
+  valid       DateTime?
+  discount    Int
+  description String?
+  price       Int?
+  image       String?
+  productId   Int?      @map("product_id")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @default(now()) @updatedAt @map("updated_at")
+
+  product Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@map("promos")
+}
+
+model Transaction {
+  id         Int                 @id @default(autoincrement())
+  userId     Int                 @map("user_id")
+  totalBelanja Int               @map("total_belanja")
+  status     String              @default("pending")
+  createdAt  DateTime            @default(now()) @map("created_at")
+  updatedAt  DateTime            @default(now()) @updatedAt @map("updated_at")
+
+  user  User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items TransactionItem[]
+
+  @@index([userId])
+  @@map("transactions")
+}
+
+model TransactionItem {
+  id            Int      @id @default(autoincrement())
+  transactionId Int      @map("transaction_id")
+  productId     Int      @map("product_id")
+  quantity      Int
+  price         Int
+
+  transaction Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  product     Product     @relation(fields: [productId], references: [id])
+
+  @@index([transactionId])
+  @@index([productId])
+  @@map("transaction_items")
+}
+
+model Token {
+  id         Int      @id @default(autoincrement())
+  tokenLogin String   @unique @map("token_login")
+  userId     Int?     @map("user_id")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("token")
+}
+
+model PasswordResetToken {
+  id        Int       @id @default(autoincrement())
+  userId    Int       @map("user_id")
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("password_reset_tokens")
+}
+
+model Cart {
+  id        Int      @id @default(autoincrement())
+  userId    Int?     @map("user_id")
+  productId Int      @map("product_id")
+  size      String?
+  quantity  Int      @default(1) @map("qty")
+  delivery  String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user    User?   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@map("cart")
+}

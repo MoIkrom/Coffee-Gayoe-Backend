@@ -1,35 +1,43 @@
 const wrapper = require("../helpers/wrapper");
+const respondError = require("../helpers/respondError");
 const { addCart } = require("../repo/R_Cart");
+const maxInteger = 2147483647;
 
 module.exports = {
   addCart: async (req, res) => {
-    try {
-      const { product_id, size, qty, delivery } = req.body;
+    const { product_id, size, qty, delivery } = req.body || {};
+    if (
+      !Number.isSafeInteger(Number(product_id)) ||
+      Number(product_id) < 1 ||
+      Number(product_id) > maxInteger ||
+      !Number.isSafeInteger(Number(qty)) ||
+      Number(qty) < 1 ||
+      Number(qty) > maxInteger
+    ) {
+      return wrapper.response(
+        res,
+        400,
+        "Valid product_id and positive qty are required",
+        null
+      );
+    }
 
-      const setCart = {
+    try {
+      const result = await addCart({
+        user_id: req.userPayload.user_id,
         product_id,
         size,
         qty,
         delivery,
-      };
-
-      // PROSES MENYIMPAN DATA KE DATABASE LEWAT MODEL
-      const result = await addCart(setCart);
-
+      });
       return wrapper.response(
         res,
         result.status,
-        "Success Add to Cart",
-        result.data
+        "Cart item added",
+        result.data[0]
       );
     } catch (error) {
-      console.error(error);
-      const {
-        status = 500,
-        statusText = "Internal Server Error",
-        error: errorData = null,
-      } = error;
-      return wrapper.response(res, status, statusText, errorData);
+      return respondError(res, error);
     }
   },
 };

@@ -1,0 +1,157 @@
+const assert = require("assert");
+const http = require("http");
+const app = require("../src/app");
+
+const routeModules = {
+  auth: require("../src/routes/rt_authentication"),
+  users: require("../src/routes/rt_users"),
+  products: require("../src/routes/rt_product"),
+  transactions: require("../src/routes/rt_transaction"),
+  cart: require("../src/routes/rt_cart"),
+  promos: require("../src/routes/rt_promo"),
+};
+
+const expectedRoutes = {
+  auth: [
+    "POST /",
+    "POST /refresh",
+    "POST /password-reset/request",
+    "POST /password-reset/confirm",
+    "DELETE /",
+  ],
+  users: [
+    "POST /",
+    "GET /profile",
+    "PATCH /profile/:id",
+    "GET /",
+    "GET /:id",
+    "PATCH /:id",
+    "DELETE /:id",
+  ],
+  products: ["GET /", "POST /", "PUT /:id", "GET /:id", "DELETE /:id"],
+  transactions: ["GET /", "POST /", "GET /history/:id"],
+  cart: ["POST /"],
+  promos: ["GET /", "GET /:id", "POST /", "PATCH /:id", "DELETE /:id"],
+};
+
+function routeList(router) {
+  return router.stack
+    .filter((layer) => layer.route)
+    .flatMap((layer) =>
+      Object.keys(layer.route.methods).map(
+        (method) => `${method.toUpperCase()} ${layer.route.path}`
+      )
+    )
+    .sort();
+}
+
+function request(server, method, route, body) {
+  const address = server.address();
+  return new Promise((resolve, reject) => {
+    const req = http.request(
+      {
+        host: "127.0.0.1",
+        port: address.port,
+        path: route,
+        method,
+        headers:
+          body === undefined ? {} : { "Content-Type": "application/json" },
+      },
+      (res) => {
+        let responseBody = "";
+        res.setEncoding("utf8");
+        res.on("data", (chunk) => {
+          responseBody += chunk;
+        });
+        res.on("end", () => {
+          try {
+            let parsedBody = responseBody;
+            try {
+              parsedBody = responseBody ? JSON.parse(responseBody) : null;
+            } catch (error) {
+              parsedBody = responseBody;
+            }
+            resolve({
+              status: res.statusCode,
+              body: parsedBody,
+            });
+          } catch (error) {
+            reject(error);
+          }
+        });
+      }
+    );
+    req.on("error", reject);
+    if (body !== undefined) {
+      req.write(JSON.stringify(body));
+    }
+    req.end();
+  });
+}
+
+async function main() {
+  for (const [name, router] of Object.entries(routeModules)) {
+    assert.deepStrictEqual(
+      routeList(router),
+      expectedRoutes[name].sort(),
+      `${name} route registration`
+    );
+  }
+
+  const server = app.listen(0);
+  try {
+    const cases = [
+      ["GET", "/", undefined, 200],
+      ["GET", "/api/v1/not-a-route", undefined, 404],
+      ["POST", "/api/v1/auth", {}, 400],
+      ["POST", "/api/v1/auth/refresh", {}, 400],
+      ["POST", "/api/v1/auth/password-reset/request", { email: "bad" }, 400],
+      ["POST", "/api/v1/auth/password-reset/confirm", {}, 400],
+      ["DELETE", "/api/v1/auth", undefined, 401],
+      ["POST", "/api/v1/users", {}, 400],
+      ["GET", "/api/v1/users/profile", undefined, 401],
+      ["PATCH", "/api/v1/users/profile/1", {}, 401],
+      ["GET", "/api/v1/users", undefined, 401],
+      ["GET", "/api/v1/users/1", undefined, 401],
+      ["PATCH", "/api/v1/users/1", {}, 401],
+      ["DELETE", "/api/v1/users/1", undefined, 401],
+      ["GET", "/api/v1/product?page=0", undefined, 400],
+      ["GET", "/api/v1/product/not-an-id", undefined, 400],
+      ["POST", "/api/v1/product", {}, 401],
+      ["PUT", "/api/v1/product/1", {}, 401],
+      ["DELETE", "/api/v1/product/1", undefined, 401],
+      ["GET", "/api/v1/transactions", undefined, 401],
+      ["POST", "/api/v1/transactions", {}, 401],
+      ["GET", "/api/v1/transactions/history/1", undefined, 401],
+      ["POST", "/api/v1/cart", {}, 401],
+      ["GET", "/api/v1/promos/not-an-id", undefined, 400],
+      ["POST", "/api/v1/promos", {}, 401],
+      ["PATCH", "/api/v1/promos/1", {}, 401],
+      ["DELETE", "/api/v1/promos/1", undefined, 401],
+    ];
+
+    for (const [method, route, body, expectedStatus] of cases) {
+      const result = await request(server, method, route, body);
+      assert.strictEqual(
+        result.status,
+        expectedStatus,
+        `${method} ${route} returned ${result.status}, expected ${expectedStatus}`
+      );
+    }
+
+    console.log(
+      `Passed ${Object.keys(expectedRoutes).length} route maps and ${
+        cases.length
+      } HTTP smoke checks.`
+    );
+  } finally {
+    await new Promise((resolve, reject) => {
+      server.close((error) => (error ? reject(error) : resolve()));
+    });
+  }
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

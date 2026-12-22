@@ -1,8 +1,8 @@
 const express = require("express");
-const multer = require("multer");
 const usersRouter = express.Router();
 const allowedRole = require("../middlewares/M_allowedRole");
 const isLogin = require("../middlewares/isLogin");
+const upload = require("../config/multerConfig");
 
 const {
   register,
@@ -14,16 +14,26 @@ const {
   deleteUser,
 } = require("../controllers/C_users");
 
-const multerConfig = require("../config/multerConfig"); // Mengimport konfigurasi multer
-const upload = multerConfig.upload;
-
-usersRouter.get("/", getAllUser);
-usersRouter.patch("/:id", editUser);
-usersRouter.get("/:id", getUserbyId);
-usersRouter.patch("/profile/:id", upload, editProfile);
-usersRouter.get("/profile", isLogin(), allowedRole("user"), getProfile);
-// usersRouter.patch("/profile", isLogin(), allowedRole("user"), editProfile);
 usersRouter.post("/", register);
-usersRouter.delete("/:id", deleteUser);
+usersRouter.get("/profile", isLogin(), getProfile);
+usersRouter.patch(
+  "/profile/:id",
+  isLogin(),
+  (req, res, next) => {
+    if (
+      req.userPayload.role !== "admin" &&
+      req.userPayload.user_id !== Number(req.params.id)
+    ) {
+      return res.status(403).json({ msg: "Forbidden", data: null });
+    }
+    return next();
+  },
+  upload.single("image"),
+  editProfile
+);
+usersRouter.get("/", isLogin(), allowedRole("admin"), getAllUser);
+usersRouter.get("/:id", isLogin(), allowedRole("admin"), getUserbyId);
+usersRouter.patch("/:id", isLogin(), allowedRole("admin"), editUser);
+usersRouter.delete("/:id", isLogin(), allowedRole("admin"), deleteUser);
 
 module.exports = usersRouter;

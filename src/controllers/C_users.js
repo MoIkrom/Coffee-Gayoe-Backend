@@ -1,16 +1,43 @@
-const wrapper = require("../helpers/wrapper");
 const bcrypt = require("bcrypt");
+const fs = require("fs/promises");
+const path = require("path");
+const wrapper = require("../helpers/wrapper");
+const parsePagination = require("../helpers/pagination");
+const respondError = require("../helpers/respondError");
 const {
   getProfile,
   getAllUser,
-  getUsersById,
   Register,
   getCountUser,
   EditUser,
   EditProfile,
   deleteUser,
-  RegisterProfile,
 } = require("../repo/R_users");
+
+const imageDirectory = path.resolve(__dirname, "..", "..", "images");
+
+function imageUrl(file) {
+  return `/images/${file.filename}`;
+}
+
+async function removeLocalImage(image) {
+  if (typeof image !== "string" || !image.startsWith("/images/")) {
+    return;
+  }
+
+  const filePath = path.join(imageDirectory, path.basename(image));
+  try {
+    await fs.unlink(filePath);
+  } catch (error) {
+    if (error.code !== "ENOENT") {
+      console.error("Could not remove profile image:", error);
+    }
+  }
+}
+
+function validEmail(email) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
 
 module.exports = {
   register: async (req, res) => {
@@ -20,134 +47,139 @@ module.exports = {
         email,
         password,
         confirmPassword,
-        role,
         firstname,
         lastname,
         date_of_birth,
         address,
         phone_number,
-        user_id,
-      } = req.body;
+      } = req.body || {};
 
-      // VALIDASI EMAIL
-      const validateEmail = (email) =>
-        email.match(/^\w+([\.-]?\w+)@\w+([\.-]?\w+)(\.\w{2,3})+$/);
-
-      if (!validateEmail(email)) {
-        return wrapper.response(res, 400, "Email is not valid", null);
-      }
-
-      // PROSES VALIDASI PASSWORD
-      if (password.length < 6) {
+      if (
+        typeof username !== "string" ||
+        !username.trim() ||
+        typeof email !== "string" ||
+        typeof password !== "string" ||
+        typeof confirmPassword !== "string"
+      ) {
         return wrapper.response(
           res,
           400,
-          "Password must be at least 6 characters",
+          "Username, email, password, and confirmPassword are required",
           null
         );
       }
 
+      const normalizedEmail = email.trim().toLowerCase();
+      if (!validEmail(normalizedEmail)) {
+        return wrapper.response(res, 400, "Email is not valid", null);
+      }
+      if (password.length < 8) {
+        return wrapper.response(
+          res,
+          400,
+          "Password must be at least 8 characters",
+          null
+        );
+      }
       if (password !== confirmPassword) {
         return wrapper.response(res, 400, "Password does not match", null);
       }
+      if (date_of_birth && Number.isNaN(new Date(date_of_birth).getTime())) {
+        return wrapper.response(res, 400, "Invalid date_of_birth", null);
+      }
 
-      // PROSES HASH PASSWORD
-      const hashedPassword = await bcrypt.hash(password, 10);
+      const passwordHash = await bcrypt.hash(password, 10);
+      const result = await Register(
+        {
+          username: username.trim(),
+          email: normalizedEmail,
+          password: passwordHash,
+          role: "user",
+        },
+        {
+          firstname,
+          lastname,
+          address,
+          date_of_birth: date_of_birth || null,
+          phone_number,
+        }
+      );
 
-      const setUser = {
-        username,
-        email,
-        role,
-        password: hashedPassword,
-      };
-
-      // PROSES MENYIMPAN DATA KE DATABASE LEWAT MODEL
-      const result = await Register(setUser);
-      const setProfile = {
-        user_id: result.data[0].id,
-        firstname,
-        lastname,
-        address,
-        date_of_birth,
-        phone_number,
-      };
-      await RegisterProfile(setProfile);
-
-      return wrapper.response(res, 201, "Register Success", result.data);
+      return wrapper.response(
+        res,
+        result.status,
+        "Register Success",
+        result.data
+      );
     } catch (error) {
-      console.error(error);
-      const {
-        status = 500,
-        statusText = "Internal Server Error",
-        error: errorData = null,
-      } = error;
-      return wrapper.response(res, status, statusText, errorData);
+      return respondError(res, error);
     }
   },
 
-  getAllUser: async (request, response) => {
-    try {
-      let { page, limit } = request.query;
-      page = +page || 1;
-      limit = +limit || 4;
-      const totalData = await getCountUser();
-      const totalPage = Math.ceil(totalData / limit);
-      const pagination = { page, totalPage, limit, totalData };
-      const offset = page * limit - limit;
+  getAllUser: async (req, res) => {
+    const pagination = parsePagination(req.query, 20);
+    if (!pagination) {
+      return wrapper.response(res, 400, "Invalid pagination values", null);
+    }
 
-      const result = await getAllUser(offset, limit);
+    try {
+      const [totalData, result] = await Promise.all([
+        getCountUser(),
+        getAllUser(pagination.offset, pagination.limit),
+      ]);
       return wrapper.response(
-        response,
+        res,
         result.status,
-        "Success Get Data !",
+        "Success Get Data",
         result.data,
-        pagination
+        {
+          page: pagination.page,
+          totalPage: Math.ceil(totalData / pagination.limit),
+          limit: pagination.limit,
+          totalData,
+        }
       );
     } catch (error) {
-      console.log(error);
-      const {
-        status = 500,
-        statusText = "Internal Server Error",
-        error: errorData = null,
-      } = error;
-      return wrapper.response(response, status, statusText, errorData);
+      return respondError(res, error);
     }
   },
 
   getProfile: async (req, res) => {
-    const token = req.userPayload.user_id;
     try {
-      const result = await getProfile(token);
-      return wrapper.response(
-        res,
-        result.status,
-        "Success Get Profile !",
-        result.data
-      );
+      const result = await getProfile(req.userPayload.user_id);
+      if (!result.data.length) {
+        return wrapper.response(res, 404, "User not found", null);
+      }
+      return wrapper.response(res, 200, "Success Get Profile", result.data[0]);
     } catch (error) {
-      const {
-        status = 500,
-        statusText = "Internal Server Error",
-        error: errorData = null,
-      } = error;
-      return wrapper.response(res, status, statusText, errorData);
+      return respondError(res, error);
     }
   },
 
   editProfile: async (req, res) => {
+    let newImage = req.file ? imageUrl(req.file) : undefined;
+    const reject = async (status, message) => {
+      if (newImage) {
+        await removeLocalImage(newImage);
+        newImage = undefined;
+      }
+      return wrapper.response(res, status, message, null);
+    };
+    const userId = Number(req.params.id);
+    if (!Number.isSafeInteger(userId) || userId < 1) {
+      return reject(400, "Invalid user ID");
+    }
+    if (
+      req.userPayload.role !== "admin" &&
+      req.userPayload.user_id !== userId
+    ) {
+      return reject(403, "Forbidden");
+    }
+
     try {
-      // Ambil data produk berdasarkan id
-      const { id } = req.params;
-      const resultUser = await getProfile(id);
-      const currentImage = resultUser[0].profile[0].image;
-
-      if (resultUser.length < 1) {
-        return wrapper.response(
-          res,
-          404,
-          `Data with ID '${id}' Not Found !`,
-          null
-        );
+      const current = await getProfile(userId);
+      if (!current.data.length) {
+        return reject(404, "User not found");
       }
 
       const {
@@ -158,162 +190,150 @@ module.exports = {
         date_of_birth,
         address,
         phone_number,
-      } = req.body;
+      } = req.body || {};
 
-      // Mengambil nama file gambar yang di-upload, jika ada
-      const image = req.file ? req.file.filename : currentImage;
-
-      // Jika ada file baru yang di-upload, hapus gambar lama
-      if (req.file && currentImage) {
-        const fs = require("fs");
-        const imagePath = `images/${currentImage}`;
-
-        // Hapus file gambar lama dari folder
-        fs.unlinkSync(imagePath);
+      if (email !== undefined && !validEmail(email)) {
+        return reject(400, "Email is not valid");
       }
-
-      // Validasi email jika email tidak null
-      if (email) {
-        const isValidEmail = (email) =>
-          /^\w+([\.-]?\w+)@\w+([\.-]?\w+)(\.\w{2,3})+$/.test(email);
-
-        if (!isValidEmail(email)) {
-          return wrapper.response(res, 400, "Email is not valid", null);
+      if (
+        username !== undefined &&
+        (typeof username !== "string" || !username.trim())
+      ) {
+        return reject(400, "Invalid username");
+      }
+      if (date_of_birth !== undefined && date_of_birth !== "") {
+        const date = new Date(date_of_birth);
+        if (Number.isNaN(date.getTime())) {
+          return reject(400, "Invalid date_of_birth");
         }
       }
 
-      const setUser = {
-        username,
-        email,
+      const updateUserData = {
+        ...(username !== undefined && { username: username.trim() }),
+        ...(email !== undefined && { email: email.trim().toLowerCase() }),
       };
-
-      // PROSES MENYIMPAN DATA KE DATABASE LEWAT MODEL
-      const updateUserResult = await EditUser(id, setUser);
-
-      const setProfile = {
+      const updateProfileData = {
         firstname,
         lastname,
         address,
-        date_of_birth,
+        date_of_birth: date_of_birth === "" ? null : date_of_birth,
         phone_number,
-        image,
+        image: newImage,
       };
-      const updateProfileResult = await EditProfile(id, setProfile);
 
-      if (updateProfileResult.error || updateUserResult.error) {
-        if (req.file) {
-          const fs = require("fs");
-          fs.unlinkSync(`images/${req.file.filename}`); // Menghapus file yang diupload
-        }
-        return wrapper.response(res, 500, "Failed to update profile", null);
+      if (
+        !Object.keys(updateUserData).length &&
+        Object.values(updateProfileData).every((value) => value === undefined)
+      ) {
+        return reject(400, "No profile fields supplied");
       }
 
-      // Gabungkan data profil dengan username dan email
-      const responseData = {
-        ...updateUserResult.data[0],
-        ...updateProfileResult.data[0],
-      };
+      const [updatedUser, updatedProfile] = await Promise.all([
+        Object.keys(updateUserData).length
+          ? EditUser(userId, updateUserData)
+          : Promise.resolve({ data: current.data }),
+        Object.values(updateProfileData).some((value) => value !== undefined)
+          ? EditProfile(userId, updateProfileData)
+          : Promise.resolve(current.data[0].profile),
+      ]);
 
-      // Jika berhasil, kembalikan response sukses
-      return wrapper.response(res, 200, "Update Profile Success", responseData);
+      if (newImage) {
+        const oldImage = current.data[0].profile?.image;
+        newImage = undefined;
+        try {
+          await removeLocalImage(oldImage);
+        } catch (cleanupError) {
+          console.error(
+            "Could not remove previous profile image:",
+            cleanupError
+          );
+        }
+      }
+
+      return wrapper.response(res, 200, "Update Profile Success", {
+        ...updatedUser.data[0],
+        profile: updatedProfile,
+      });
     } catch (error) {
-      console.log(error);
-      const {
-        status = 500,
-        statusText = "Internal Server Error",
-        error: errorData = null,
-      } = error;
-      return wrapper.response(res, status, statusText, errorData);
+      if (newImage) {
+        try {
+          await removeLocalImage(newImage);
+        } catch (cleanupError) {
+          console.error(
+            "Could not remove uploaded profile image:",
+            cleanupError
+          );
+        }
+      }
+      return respondError(res, error);
     }
   },
 
-  getUserbyId: async (request, response) => {
-    const { id } = request.params;
+  getUserbyId: async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id < 1) {
+      return wrapper.response(res, 400, "Invalid user ID", null);
+    }
     try {
       const result = await getProfile(id);
-      if (result.length < 1) {
-        return wrapper.response(
-          response,
-          404,
-          `Data with ID '${id}' Not Found !`,
-          null
-        );
+      if (!result.data.length) {
+        return wrapper.response(res, 404, "User not found", null);
       }
-
-      return wrapper.response(
-        response,
-        200,
-        "Success Get User by Id !",
-        result
-      );
+      return wrapper.response(res, 200, "Success Get User", result.data[0]);
     } catch (error) {
-      console.log(error);
-      const {
-        status = 500,
-        statusText = "Internal Server Error",
-        error: errorData = null,
-      } = error;
-      return wrapper.response(response, status, statusText, errorData);
+      return respondError(res, error);
     }
   },
 
-  editUser: async (request, response) => {
+  editUser: async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id < 1) {
+      return wrapper.response(res, 400, "Invalid user ID", null);
+    }
     try {
-      const { username, email, role } = request.body;
-      const { id } = request.params;
-      const setData = {
-        username,
-        email,
-        role,
-      };
-      const result = await EditUser(id, setData);
-      if (result.data.length < 1) {
-        return wrapper.response(
-          response,
-          404,
-          `Data with ID '${id}' Not Found !`,
-          null
-        );
+      const { username, email, role } = req.body || {};
+      if (username === undefined && email === undefined && role === undefined) {
+        return wrapper.response(res, 400, "No user fields supplied", null);
       }
+      if (
+        username !== undefined &&
+        (typeof username !== "string" || !username.trim())
+      ) {
+        return wrapper.response(res, 400, "Invalid username", null);
+      }
+      if (email !== undefined && !validEmail(email)) {
+        return wrapper.response(res, 400, "Email is not valid", null);
+      }
+      if (role !== undefined && !["user", "admin"].includes(role)) {
+        return wrapper.response(res, 400, "Invalid role", null);
+      }
+
+      const result = await EditUser(id, {
+        ...(username !== undefined && { username: username.trim() }),
+        ...(email !== undefined && { email: email.trim().toLowerCase() }),
+        ...(role !== undefined && { role }),
+      });
       return wrapper.response(
-        response,
+        res,
         result.status,
-        "Success Update Data !",
-        result.data
+        "Success Update Data",
+        result.data[0]
       );
     } catch (error) {
-      console.log(error);
-      const {
-        status = 500,
-        statusText = "Internal Server Error",
-        error: errorData = null,
-      } = error;
-      return wrapper.response(response, status, statusText, errorData);
+      return respondError(res, error);
     }
   },
 
-  deleteUser: async (request, response) => {
+  deleteUser: async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id < 1) {
+      return wrapper.response(res, 400, "Invalid user ID", null);
+    }
     try {
-      const { id } = request.params;
-      const result = await deleteUser(id);
-      console.log(result);
-      if (result.data.length < 1) {
-        return wrapper.response(
-          response,
-          404,
-          `Data with ID '${id}' Not Found !`,
-          null
-        );
-      }
-      return wrapper.response(response, result.status, "Success Delete Data !");
+      await deleteUser(id);
+      return wrapper.response(res, 200, "Success Delete Data", null);
     } catch (error) {
-      console.log(error);
-      const {
-        status = 500,
-        statusText = "Internal Server Error",
-        error: errorData = null,
-      } = error;
-      return wrapper.response(response, status, statusText, errorData);
+      return respondError(res, error);
     }
   },
 };

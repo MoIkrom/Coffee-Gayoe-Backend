@@ -1,148 +1,256 @@
 const bcrypt = require("bcrypt");
-
-const { getUserByEmail } = require("../repo/R_users");
-const { logout } = require("../repo/R_authentication");
-const wrapper = require("../helpers/wrapper");
-const supabase = require("../config/supabase");
+const crypto = require("crypto");
 const jwt = require("jsonwebtoken");
+const { getUserByEmail } = require("../repo/R_users");
+const {
+  logout,
+  createToken,
+  rotateSession,
+  isSessionValid,
+  createPasswordResetToken,
+  deletePasswordResetToken,
+  hasRecentPasswordResetToken,
+  isPasswordResetTokenValid,
+  resetPassword: updatePasswordWithResetToken,
+} = require("../repo/R_authentication");
+const { sendPasswordResetEmail } = require("../helpers/mail");
+const wrapper = require("../helpers/wrapper");
+const respondError = require("../helpers/respondError");
+
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function createAccessToken(payload) {
+  return jwt.sign(payload, process.env.SECRET_KEY, {
+    expiresIn: "1d",
+    issuer: process.env.ISSUER,
+  });
+}
+
+function createRefreshToken(payload) {
+  return jwt.sign(payload, process.env.SECRET_KEY_REFRESH, {
+    expiresIn: "3d",
+    issuer: process.env.ISSUER,
+  });
+}
+
 module.exports = {
-  login: async (request, response) => {
+  requestPasswordReset: async (req, res) => {
+    const { email } = req.body || {};
+    if (typeof email !== "string" || !emailPattern.test(email.trim())) {
+      return wrapper.response(res, 400, "Email is not valid", null);
+    }
+
     try {
-      const { email, password } = request.body;
+      const account = await getUserByEmail(email.trim().toLowerCase());
+      if (account.data.length) {
+        const user = account.data[0];
+        const withinCooldown = await hasRecentPasswordResetToken(
+          user.id,
+          new Date(Date.now() - 60 * 1000)
+        );
+        if (!withinCooldown) {
+          const rawToken = crypto.randomBytes(32).toString("hex");
+          const tokenHash = crypto
+            .createHash("sha256")
+            .update(rawToken)
+            .digest("hex");
+          const resetToken = await createPasswordResetToken(
+            user.id,
+            tokenHash,
+            new Date(Date.now() + 60 * 60 * 1000)
+          );
 
-      //   PROSES VALIDASI EMAIL
-      const validateEmail = () =>
-        email.match(/^\w+([\\.-]?\w+)@\w+([\\.-]?\w+)(\.\w{2,3})+$/);
-
-      if (!validateEmail(email)) {
-        return wrapper.response(response, 400, "Email is not valid", null);
-      }
-
-      // PROSES PENGECEKAN EMAIL
-      const checkEmail = await getUserByEmail(email);
-      if (checkEmail.data.length < 1) {
-        return wrapper.response(response, 404, "Email is Not Registed", null);
-      }
-
-      //  PROSES PENCOCOKAN PASSWORD
-      const isSame = await bcrypt
-        .compare(password, checkEmail.data[0].password)
-        .then((result) => result);
-      if (!isSame) {
-        return wrapper.response(response, 400, "Wrong Password", null);
-      }
-
-      const payload = {
-        user_id: checkEmail.data[0].id,
-        role: checkEmail.data[0].role,
-      };
-      const token = jwt.sign(payload, process.env.SECRET_KEY, {
-        expiresIn: "1d",
-        issuer: process.env.ISSUER,
-      });
-      const refreshToken = jwt.sign(payload, process.env.SECRET_KEY_REFRESH, {
-        expiresIn: "3d",
-        issuer: process.env.ISSUER,
-      });
-
-      const result = {
-        payload,
-        token,
-        refreshToken,
-      };
-
-      new Promise((resolve, reject) => {
-        supabase
-          .from("token")
-          .insert([{ token_login: token }])
-          .then((results) => {
-            if (!result.error) {
-              resolve(results);
-            } else {
-              reject(results);
+          try {
+            if (!process.env.FRONTEND_URL) {
+              throw new Error("FRONTEND_URL is not configured");
             }
-          });
+            const resetUrl = new URL(
+              "/reset-password",
+              process.env.FRONTEND_URL
+            );
+            resetUrl.searchParams.set("token", rawToken);
+            await sendPasswordResetEmail({
+              to: user.email,
+              name: user.username,
+              resetUrl: resetUrl.toString(),
+            });
+          } catch (error) {
+            await deletePasswordResetToken(resetToken.id);
+            throw error;
+          }
+        }
+      }
 
-        return wrapper.response(response, 200, "Login Success", result);
-      });
+      return wrapper.response(
+        res,
+        200,
+        "If an account exists for that email, password reset instructions will be sent.",
+        null
+      );
     } catch (error) {
-      console.log(error);
-      const {
-        status = 500,
-        statusText = "Internal Server Error",
-        error: errorData = null,
-      } = error;
-      return wrapper.response(response, status, statusText, errorData);
+      console.error("Password reset request failed:", error.message);
+      return wrapper.response(
+        res,
+        500,
+        "Unable to process the password reset request",
+        null
+      );
     }
   },
 
-  logout: async (request, response) => {
-    try {
-      const token = request.header("x-access-token");
-      await logout(token);
-
-      return wrapper.response(response, 200, "Logout Success!");
-    } catch (error) {
-      console.log(error);
-      const {
-        status = 500,
-        statusText = "Internal Server Error",
-        error: errorData = null,
-      } = error;
-      return wrapper.response(response, status, statusText, errorData);
+  resetPassword: async (req, res) => {
+    const { token, newPassword, confirmPassword } = req.body || {};
+    if (
+      typeof token !== "string" ||
+      !/^[a-f0-9]{64}$/i.test(token) ||
+      typeof newPassword !== "string" ||
+      typeof confirmPassword !== "string"
+    ) {
+      return wrapper.response(
+        res,
+        400,
+        "A valid token, newPassword, and confirmPassword are required",
+        null
+      );
     }
-  },
+    if (newPassword.length < 8) {
+      return wrapper.response(
+        res,
+        400,
+        "Password must be at least 8 characters",
+        null
+      );
+    }
+    if (newPassword !== confirmPassword) {
+      return wrapper.response(res, 400, "Password does not match", null);
+    }
 
-  refresh: async (request, response) => {
     try {
-      const { refreshToken } = request.body;
-
-      if (!refreshToken) {
+      const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+      if (!(await isPasswordResetTokenValid(tokenHash))) {
         return wrapper.response(
-          response,
+          res,
           400,
-          "Refresh Token Cannot be Empty !"
+          "Reset token is invalid or expired",
+          null
         );
       }
 
-      let payload;
-      let token;
-      let newRefreshToken;
-      jwt.verify(refreshToken, process.env.SECRET_KEY_REFRESH, (err, res) => {
-        if (err) {
-          return wrapper.response(
-            response,
-            400,
-            "Refresh Token Cannot be Empty !"
-          );
-        }
-        payload = {
-          user_id: res.user_id,
-        };
+      const passwordHash = await bcrypt.hash(newPassword, 12);
+      const updated = await updatePasswordWithResetToken(
+        tokenHash,
+        passwordHash
+      );
+      if (!updated) {
+        return wrapper.response(
+          res,
+          400,
+          "Reset token is invalid or expired",
+          null
+        );
+      }
 
-        token = jwt.sign(payload, process.env.SECRET_KEY, {
-          expiresIn: "1d",
-          issuer: process.env.ISSUER,
-        });
+      return wrapper.response(res, 200, "Password reset successful", null);
+    } catch (error) {
+      return respondError(res, error);
+    }
+  },
 
-        newRefreshToken = jwt.sign(payload, process.env.SECRET_KEY_REFRESH, {
-          expiresIn: "3d",
-          issuer: process.env.ISSUER,
-        });
-      });
-      return wrapper.response(response, 200, "Success Refresh Token!", {
-        user_id: payload.user_id,
+  login: async (req, res) => {
+    const { email, password } = req.body || {};
+    if (
+      typeof email !== "string" ||
+      !emailPattern.test(email.trim()) ||
+      typeof password !== "string" ||
+      !password
+    ) {
+      return wrapper.response(
+        res,
+        400,
+        "Valid email and password are required",
+        null
+      );
+    }
+
+    try {
+      const result = await getUserByEmail(email.trim().toLowerCase());
+      const user = result.data[0];
+      if (!user || !(await bcrypt.compare(password, user.password))) {
+        return wrapper.response(res, 401, "Invalid email or password", null);
+      }
+
+      const payload = {
+        user_id: user.id,
+        role: user.role,
+        session_id: crypto.randomBytes(16).toString("hex"),
+      };
+      const token = createAccessToken(payload);
+      const refreshToken = createRefreshToken(payload);
+      await createToken(payload.session_id, payload.user_id);
+
+      return wrapper.response(res, 200, "Login Success", {
+        payload,
         token,
-        refreshToken: newRefreshToken,
+        refreshToken,
       });
     } catch (error) {
-      console.log(error);
-      const {
-        status = 500,
-        statusText = "Internal Server Error",
-        error: errorData = null,
-      } = error;
-      return wrapper.response(response, status, statusText, errorData);
+      return respondError(res, error);
+    }
+  },
+
+  logout: async (req, res) => {
+    try {
+      await logout(req.userPayload.session_id, req.userPayload.user_id);
+      return wrapper.response(res, 200, "Logout Success", null);
+    } catch (error) {
+      return respondError(res, error);
+    }
+  },
+
+  refresh: async (req, res) => {
+    const { refreshToken } = req.body || {};
+    if (typeof refreshToken !== "string" || !refreshToken) {
+      return wrapper.response(res, 400, "refreshToken is required", null);
+    }
+
+    let payload;
+    try {
+      payload = jwt.verify(refreshToken, process.env.SECRET_KEY_REFRESH, {
+        issuer: process.env.ISSUER,
+      });
+    } catch (error) {
+      return wrapper.response(
+        res,
+        401,
+        "Invalid or expired refresh token",
+        null
+      );
+    }
+
+    if (
+      !payload.session_id ||
+      !Number.isSafeInteger(payload.user_id) ||
+      !(await isSessionValid(payload.session_id, payload.user_id))
+    ) {
+      return wrapper.response(res, 401, "Session is no longer valid", null);
+    }
+
+    try {
+      const newSessionId = crypto.randomBytes(16).toString("hex");
+      const nextPayload = {
+        user_id: payload.user_id,
+        role: payload.role,
+        session_id: newSessionId,
+      };
+      await rotateSession(payload.session_id, newSessionId, payload.user_id);
+
+      return wrapper.response(res, 200, "Token refreshed", {
+        payload: nextPayload,
+        token: createAccessToken(nextPayload),
+        refreshToken: createRefreshToken(nextPayload),
+      });
+    } catch (error) {
+      return respondError(res, error);
     }
   },
 };

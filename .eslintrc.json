@@ -4,11 +4,9 @@
     "es2021": true,
     "node": true
   },
-  "extends": ["eslint:recommended", "plugin:@typescript-eslint/recommended"],
-  "overrides": [],
-  "parser": "@typescript-eslint/parser",
+  "extends": ["eslint:recommended"],
   "parserOptions": {
-    "ecmaVersion": "latest"
+    "ecmaVersion": 2021
   },
   "plugins": ["prettier"],
   "rules": {

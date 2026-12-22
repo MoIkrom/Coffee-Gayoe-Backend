@@ -1,7 +1,7 @@
 const cartRouter = require("express").Router();
-const { addCart } = require("../controllers/C_cart"); 
+const isLogin = require("../middlewares/isLogin");
+const { addCart } = require("../controllers/C_cart");
 
-
-cartRouter.post("/", addCart); 
+cartRouter.post("/", isLogin(), addCart);
 
 module.exports = cartRouter;
