@@ -39,82 +39,81 @@ function validEmail(email) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
-module.exports = {
-  register: async (req, res) => {
-    try {
-      const {
-        username,
-        email,
-        password,
-        confirmPassword,
-        firstname,
-        lastname,
-        date_of_birth,
-        address,
-        phone_number,
-      } = req.body || {};
+async function createAccount(req, res, role, successMessage) {
+  try {
+    const {
+      username,
+      email,
+      password,
+      confirmPassword,
+      firstname,
+      lastname,
+      date_of_birth,
+      address,
+      phone_number,
+    } = req.body || {};
 
-      if (
-        typeof username !== "string" ||
-        !username.trim() ||
-        typeof email !== "string" ||
-        typeof password !== "string" ||
-        typeof confirmPassword !== "string"
-      ) {
-        return wrapper.response(
-          res,
-          400,
-          "Username, email, password, and confirmPassword are required",
-          null
-        );
-      }
-
-      const normalizedEmail = email.trim().toLowerCase();
-      if (!validEmail(normalizedEmail)) {
-        return wrapper.response(res, 400, "Email is not valid", null);
-      }
-      if (password.length < 8) {
-        return wrapper.response(
-          res,
-          400,
-          "Password must be at least 8 characters",
-          null
-        );
-      }
-      if (password !== confirmPassword) {
-        return wrapper.response(res, 400, "Password does not match", null);
-      }
-      if (date_of_birth && Number.isNaN(new Date(date_of_birth).getTime())) {
-        return wrapper.response(res, 400, "Invalid date_of_birth", null);
-      }
-
-      const passwordHash = await bcrypt.hash(password, 10);
-      const result = await Register(
-        {
-          username: username.trim(),
-          email: normalizedEmail,
-          password: passwordHash,
-          role: "user",
-        },
-        {
-          firstname,
-          lastname,
-          address,
-          date_of_birth: date_of_birth || null,
-          phone_number,
-        }
-      );
-
+    if (
+      typeof username !== "string" ||
+      !username.trim() ||
+      typeof email !== "string" ||
+      typeof password !== "string" ||
+      typeof confirmPassword !== "string"
+    ) {
       return wrapper.response(
         res,
-        result.status,
-        "Register Success",
-        result.data
+        400,
+        "Username, email, password, and confirmPassword are required",
+        null
       );
-    } catch (error) {
-      return respondError(res, error);
     }
-  },
+
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!validEmail(normalizedEmail)) {
+      return wrapper.response(res, 400, "Email is not valid", null);
+    }
+    if (password.length < 8) {
+      return wrapper.response(
+        res,
+        400,
+        "Password must be at least 8 characters",
+        null
+      );
+    }
+    if (password !== confirmPassword) {
+      return wrapper.response(res, 400, "Password does not match", null);
+    }
+    if (date_of_birth && Number.isNaN(new Date(date_of_birth).getTime())) {
+      return wrapper.response(res, 400, "Invalid date_of_birth", null);
+    }
+
+    const passwordHash = await bcrypt.hash(password, 10);
+    const result = await Register(
+      {
+        username: username.trim(),
+        email: normalizedEmail,
+        password: passwordHash,
+        role,
+      },
+      {
+        firstname,
+        lastname,
+        address,
+        date_of_birth: date_of_birth || null,
+        phone_number,
+      }
+    );
+
+    return wrapper.response(res, result.status, successMessage, result.data);
+  } catch (error) {
+    return respondError(res, error);
+  }
+}
+
+module.exports = {
+  register: (req, res) => createAccount(req, res, "user", "Register Success"),
+  createAdmin: (req, res) =>
+    createAccount(req, res, "admin", "Admin account created"),
 
   getAllUser: async (req, res) => {
     const pagination = parsePagination(req.query, 20);

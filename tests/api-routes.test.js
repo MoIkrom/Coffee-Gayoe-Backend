@@ -21,6 +21,7 @@ const expectedRoutes = {
   ],
   users: [
     "POST /",
+    "POST /admins",
     "GET /profile",
     "PATCH /profile/:id",
     "GET /",
@@ -43,6 +44,40 @@ function routeList(router) {
       )
     )
     .sort();
+}
+
+function assertAdminCreationRequiresAdmin() {
+  const adminCreateLayer = routeModules.users.stack.find(
+    (layer) => layer.route && layer.route.path === "/admins"
+  );
+  assert.ok(adminCreateLayer, "admin creation route should be registered");
+
+  const roleGuard = adminCreateLayer.route.stack[1].handle;
+  let statusCode;
+  let responseBody;
+  let nextCalled = false;
+  const response = {
+    status(code) {
+      statusCode = code;
+      return this;
+    },
+    json(body) {
+      responseBody = body;
+      return this;
+    },
+  };
+
+  roleGuard({ userPayload: { role: "user" } }, response, () => {
+    nextCalled = true;
+  });
+  assert.strictEqual(statusCode, 403, "regular users must be forbidden");
+  assert.strictEqual(responseBody.msg, "Forbidden");
+  assert.strictEqual(nextCalled, false);
+
+  roleGuard({ userPayload: { role: "admin" } }, response, () => {
+    nextCalled = true;
+  });
+  assert.strictEqual(nextCalled, true, "admins should pass the role guard");
 }
 
 function request(server, method, route, body) {
@@ -97,6 +132,7 @@ async function main() {
       `${name} route registration`
     );
   }
+  assertAdminCreationRequiresAdmin();
 
   const server = app.listen(0);
   try {
@@ -109,6 +145,7 @@ async function main() {
       ["POST", "/api/v1/auth/password-reset/confirm", {}, 400],
       ["DELETE", "/api/v1/auth", undefined, 401],
       ["POST", "/api/v1/users", {}, 400],
+      ["POST", "/api/v1/users/admins", {}, 401],
       ["GET", "/api/v1/users/profile", undefined, 401],
       ["PATCH", "/api/v1/users/profile/1", {}, 401],
       ["GET", "/api/v1/users", undefined, 401],

@@ -6,6 +6,7 @@ const upload = require("../config/multerConfig");
 
 const {
   register,
+  createAdmin,
   getAllUser,
   getProfile,
   getUserbyId,
@@ -15,6 +16,7 @@ const {
 } = require("../controllers/C_users");
 
 usersRouter.post("/", register);
+usersRouter.post("/admins", isLogin(), allowedRole("admin"), createAdmin);
 usersRouter.get("/profile", isLogin(), getProfile);
 usersRouter.patch(
   "/profile/:id",

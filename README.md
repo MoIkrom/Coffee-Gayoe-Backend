@@ -169,6 +169,12 @@ Optionally set `SUPER_ADMIN_PASSWORD` before running the script. If omitted,
 the script generates and prints a one-time initial password. Save it securely.
 The script will not overwrite an existing account.
 
+After signing in as an administrator, create additional administrators through
+the admin tools in the web app. This uses `POST /api/v1/users/admins` with the
+access token in the `x-access-token` header. The API only accepts this request
+from an authenticated administrator; public registration always creates a
+regular user.
+
 ## API endpoints
 
 All API routes use the `/api/v1` prefix. `Public` means no login is needed;
@@ -182,6 +188,7 @@ administrator is required.
 | `/auth/password-reset/request` | `POST`                   | Public                                    |
 | `/auth/password-reset/confirm` | `POST`                   | Public                                    |
 | `/users`                       | `POST`, `GET`            | Public registration; `Admin` user listing |
+| `/users/admins`                | `POST`                   | `Admin` create administrator               |
 | `/users/profile`               | `GET`                    | `User`                                    |
 | `/users/profile/:id`           | `PATCH`                  | `User`; own profile or `Admin`            |
 | `/users/:id`                   | `GET`, `PATCH`, `DELETE` | `Admin`                                   |
