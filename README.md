@@ -127,6 +127,21 @@ Useful commands:
 | `npm run prisma:studio` | Open Prisma Studio.              |
 | `npm run lint`          | Lint source and route tests.     |
 | `npm run test:routes`   | Run router and HTTP smoke tests. |
+| `npm run seed:aceh-menu` | Add missing Acehnese sample menu items. |
+
+### Adding the Aceh sample menu
+
+After configuring a development database and applying the Prisma schema, run:
+
+```sh
+npm run seed:aceh-menu
+```
+
+The script adds five items to each existing category (`Drink`, `Food`, and
+`add-on`). It skips matching items already in the database and does not update
+or delete products. It leaves product images empty so an administrator can
+upload the correct images from the product manager. Run it only when the
+configured `DATABASE_URL` points to the database you intend to seed.
 
 ## Authentication
 
@@ -197,11 +212,13 @@ regular user.
 
 ### Midtrans payments and reports
 
-Set `SERVER_KEY_MIDTRANS`, `FRONTEND_URL`, and `MIDTRANS_IS_PRODUCTION` in the
-backend environment. Keep the Midtrans server key private; do not put it in the
-frontend environment. Use `MIDTRANS_IS_PRODUCTION=false` with sandbox
-credentials while testing. In the Midtrans dashboard, configure the payment
-notification URL as
+Set `SERVER_KEY_MIDTRANS` and `MIDTRANS_IS_PRODUCTION` in the backend
+environment. `FRONTEND_URL` should be the frontend origin; it is used for
+password-reset links and Midtrans return callbacks. Checkout can still create a
+hosted payment link if this optional callback URL is not set. Keep the Midtrans
+server key private; do not put it in the frontend environment. Use
+`MIDTRANS_IS_PRODUCTION=false` with sandbox credentials while testing. In the
+Midtrans dashboard, configure the payment notification URL as
 `https://<your-api-host>/api/v1/transactions/midtrans/notification`.
 
 Checkout creates a pending order and returns a hosted Midtrans payment link.

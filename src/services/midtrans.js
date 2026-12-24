@@ -38,7 +38,7 @@ async function midtransRequest(url, serverKey, options = {}) {
   const body = await response.json().catch(() => null);
   if (!response.ok) {
     const error = new Error(
-      body?.status_message || "Midtrans could not process the payment request"
+      body?.status_message || "Midtrans could not process the payment request",
     );
     error.status = 502;
     throw error;
@@ -48,15 +48,31 @@ async function midtransRequest(url, serverKey, options = {}) {
 
 async function createSnapTransaction({ orderId, amount, items, customer }) {
   const config = getMidtransConfig();
+  const midtransOrderId = `${orderId}-${Date.now().toString(36)}`;
   const frontendUrl = process.env.FRONTEND_URL;
-  if (!frontendUrl) {
-    const error = new Error("Frontend URL is not configured");
-    error.status = 503;
-    throw error;
+  let callbacks;
+  if (frontendUrl) {
+    let returnUrl;
+    try {
+      returnUrl = new URL("/payment/result", frontendUrl);
+    } catch (cause) {
+      const error = new Error("Frontend URL is not a valid URL");
+      error.status = 503;
+      error.cause = cause;
+      throw error;
+    }
+    if (!["http:", "https:"].includes(returnUrl.protocol)) {
+      const error = new Error("Frontend URL must use HTTP or HTTPS");
+      error.status = 503;
+      throw error;
+    }
+    returnUrl.searchParams.set("order_id", orderId);
+    callbacks = {
+      finish: returnUrl.toString(),
+      unfinish: returnUrl.toString(),
+      error: returnUrl.toString(),
+    };
   }
-
-  const returnUrl = new URL("/payment/result", frontendUrl);
-  returnUrl.searchParams.set("order_id", orderId);
 
   const itemDetails = items.map((item) => ({
     id: String(item.productId),
@@ -66,7 +82,7 @@ async function createSnapTransaction({ orderId, amount, items, customer }) {
   }));
   const subtotal = itemDetails.reduce(
     (total, item) => total + item.price * item.quantity,
-    0
+    0,
   );
   const tax = amount - subtotal;
   if (tax > 0) {
@@ -78,25 +94,50 @@ async function createSnapTransaction({ orderId, amount, items, customer }) {
     });
   }
 
-  return midtransRequest(config.snapUrl, config.serverKey, {
-    method: "POST",
-    body: JSON.stringify({
-      transaction_details: {
-        order_id: orderId,
-        gross_amount: amount,
-      },
-      item_details: itemDetails,
-      customer_details: {
-        first_name: (customer.username || "Coffee Gayoe customer").slice(0, 50),
-        email: customer.email,
-      },
-      callbacks: {
-        finish: returnUrl.toString(),
-        unfinish: returnUrl.toString(),
-        error: returnUrl.toString(),
-      },
-    }),
-  });
+  const snapTransaction = await midtransRequest(
+    config.snapUrl,
+    config.serverKey,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        transaction_details: {
+          order_id: midtransOrderId,
+          gross_amount: amount,
+        },
+        item_details: itemDetails,
+        customer_details: {
+          first_name: (customer.username || "Coffee Gayoe customer").slice(
+            0,
+            50,
+          ),
+          email: customer.email,
+        },
+        ...(callbacks && { callbacks }),
+      }),
+    },
+  );
+
+  let redirectUrl;
+  try {
+    redirectUrl = new URL(snapTransaction?.redirect_url);
+  } catch (cause) {
+    const error = new Error("Midtrans did not return a valid payment URL");
+    error.status = 502;
+    error.cause = cause;
+    throw error;
+  }
+  const expectedHost = config.snapUrl.includes("sandbox")
+    ? "app.sandbox.midtrans.com"
+    : "app.midtrans.com";
+  if (
+    redirectUrl.protocol !== "https:" ||
+    redirectUrl.hostname !== expectedHost
+  ) {
+    const error = new Error("Midtrans did not return a valid payment URL");
+    error.status = 502;
+    throw error;
+  }
+  return { ...snapTransaction, midtransOrderId };
 }
 
 async function getTransactionStatus(orderId) {
@@ -104,7 +145,7 @@ async function getTransactionStatus(orderId) {
   return midtransRequest(
     `${config.apiUrl}/v2/${encodeURIComponent(orderId)}/status`,
     config.serverKey,
-    { method: "GET" }
+    { method: "GET" },
   );
 }
 
@@ -123,7 +164,7 @@ function verifyNotificationSignature(notification, serverKey) {
   const expected = crypto
     .createHash("sha512")
     .update(
-      `${notification.order_id}${notification.status_code}${notification.gross_amount}${serverKey}`
+      `${notification.order_id}${notification.status_code}${notification.gross_amount}${serverKey}`,
     )
     .digest("hex");
   const received = Buffer.from(notification.signature_key, "hex");
@@ -134,8 +175,10 @@ function verifyNotificationSignature(notification, serverKey) {
   );
 }
 
-function mapPaymentStatus(status) {
-  if (status === "settlement" || status === "capture") return "paid";
+function mapPaymentStatus(status, fraudStatus) {
+  if (status === "settlement") return "paid";
+  if (status === "capture")
+    return fraudStatus === "accept" ? "paid" : "pending";
   if (status === "pending") return "pending";
   if (status === "expire") return "expired";
   if (status === "refund" || status === "partial_refund") return "refunded";

@@ -18,6 +18,7 @@
     "db:push": "prisma db push",
     "db:reset": "prisma migrate reset",
     "admin:create": "node scripts/create-admin.js",
+    "seed:aceh-menu": "node scripts/seed-aceh-menu.js",
     "test:routes": "node tests/api-routes.test.js",
     "test:jwt-runtime": "node tests/jwt-buffer-compat.test.js"
   },
