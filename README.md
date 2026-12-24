@@ -10,7 +10,8 @@ PostgreSQL, and Redis for authenticated sessions.
 - Product, promotion, cart, and transaction endpoints
 - Role-based access for administrators
 - Product search, filtering, sorting, and pagination
-- Local image uploads served from `/images`
+- Cloudinary image storage for deployed uploads; local uploads remain available
+  during development
 
 ## Requirements
 
@@ -57,6 +58,9 @@ Set the following values in `.env`:
 | `SMTP_PASSWORD`      | For password reset | SMTP password or provider app password.                                                                                                                 |
 | `MAIL_FROM`          | For password reset | Sender address, for example `Coffee Gayoe <noreply@example.com>`.                                                                                       |
 | `FRONTEND_URL`       | For password reset | Frontend origin used to create the `/reset-password?token=...` link.                                                                                    |
+| `CLOUDINARY_NAME`    | For Vercel uploads | Cloudinary cloud name.                                                                                                                                  |
+| `CLOUDINARY_KEY`     | For Vercel uploads | Cloudinary API key.                                                                                                                                     |
+| `CLOUDINARY_SECRET`  | For Vercel uploads | Cloudinary API secret.                                                                                                                                  |
 
 Generate separate JWT secrets instead of using example values:
 
@@ -99,6 +103,10 @@ The included `vercel.json` routes requests to the Express handler exported by
 `Welcome to Coffee Gayoe API`. Configure the required environment variables in
 Vercel Project Settings rather than uploading or committing `.env`. The welcome
 route does not need a database or Redis connection; API routes that use them do.
+Configure `CLOUDINARY_NAME`, `CLOUDINARY_KEY`, and `CLOUDINARY_SECRET` in the
+backend project's Vercel environment settings for image uploads. Vercel's
+serverless filesystem is read-only, so uploaded images are stored in Cloudinary
+and their secure URLs are saved in the database.
 
 Useful commands:
 
@@ -224,9 +232,10 @@ parameters (default page `1`, default limit `20`, maximum limit `100`). Product
 listing also accepts `search`, `category`, `sortField`, and `sortOrder` (`asc`
 or `desc`).
 
-Product create/update requests use `multipart/form-data` with an `image` file.
-Images may be JPG, JPEG, PNG, or WebP and are limited to 5 MB. Uploaded images
-are available under `/images`.
+Product create/update and profile image requests use `multipart/form-data` with
+an `image` file. Images may be JPG, JPEG, PNG, or WebP and are limited to 5 MB.
+In Vercel deployments, the API returns Cloudinary secure URLs. Local development
+without Cloudinary credentials stores files under `/images`.
 
 Transaction creation accepts product IDs and quantities; the API calculates
 prices from the database:

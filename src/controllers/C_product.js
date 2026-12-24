@@ -1,8 +1,7 @@
-const fs = require("fs/promises");
-const path = require("path");
 const wrapper = require("../helpers/wrapper");
 const parsePagination = require("../helpers/pagination");
 const respondError = require("../helpers/respondError");
+const { deleteStoredImage, uploadImage } = require("../services/imageStorage");
 const {
   getAllProduct,
   getCountProduct,
@@ -11,26 +10,6 @@ const {
   getProductbyId,
   deleteProduct,
 } = require("../repo/R_product");
-
-const imageDirectory = path.resolve(__dirname, "..", "..", "images");
-
-function imageUrl(file) {
-  return `/images/${file.filename}`;
-}
-
-async function removeLocalImage(image) {
-  if (typeof image !== "string" || !image.startsWith("/images/")) {
-    return;
-  }
-
-  try {
-    await fs.unlink(path.join(imageDirectory, path.basename(image)));
-  } catch (error) {
-    if (error.code !== "ENOENT") {
-      console.error("Could not remove image file:", error);
-    }
-  }
-}
 
 function validPrice(value) {
   return (
@@ -98,11 +77,9 @@ module.exports = {
     const { product_name, price, stock, size, category, description } =
       req.body || {};
     if (typeof product_name !== "string" || !product_name.trim()) {
-      await removeLocalImage(imageUrl(req.file));
       return wrapper.response(res, 400, "Product name is required", null);
     }
     if (!validPrice(price)) {
-      await removeLocalImage(imageUrl(req.file));
       return wrapper.response(
         res,
         400,
@@ -111,7 +88,6 @@ module.exports = {
       );
     }
     if (stock !== undefined && !validStock(stock)) {
-      await removeLocalImage(imageUrl(req.file));
       return wrapper.response(
         res,
         400,
@@ -120,14 +96,16 @@ module.exports = {
       );
     }
 
+    let storedImage;
     try {
+      storedImage = await uploadImage(req.file);
       const result = await newProduct({
         product_name: product_name.trim(),
         price,
         stock,
         size,
         category,
-        image: imageUrl(req.file),
+        image: storedImage,
         description,
       });
       return wrapper.response(
@@ -137,7 +115,16 @@ module.exports = {
         result.data[0]
       );
     } catch (error) {
-      await removeLocalImage(imageUrl(req.file));
+      if (storedImage) {
+        try {
+          await deleteStoredImage(storedImage);
+        } catch (cleanupError) {
+          console.error(
+            "Could not remove unreferenced product image:",
+            cleanupError
+          );
+        }
+      }
       return respondError(res, error);
     }
   },
@@ -145,7 +132,6 @@ module.exports = {
   editProduct: async (req, res) => {
     const id = Number(req.params.id);
     if (!Number.isSafeInteger(id) || id < 1) {
-      if (req.file) await removeLocalImage(imageUrl(req.file));
       return wrapper.response(res, 400, "Invalid product ID", null);
     }
 
@@ -155,11 +141,9 @@ module.exports = {
       product_name !== undefined &&
       (typeof product_name !== "string" || !product_name.trim())
     ) {
-      if (req.file) await removeLocalImage(imageUrl(req.file));
       return wrapper.response(res, 400, "Invalid product name", null);
     }
     if (price !== undefined && !validPrice(price)) {
-      if (req.file) await removeLocalImage(imageUrl(req.file));
       return wrapper.response(
         res,
         400,
@@ -168,7 +152,6 @@ module.exports = {
       );
     }
     if (stock !== undefined && !validStock(stock)) {
-      if (req.file) await removeLocalImage(imageUrl(req.file));
       return wrapper.response(
         res,
         400,
@@ -188,13 +171,14 @@ module.exports = {
       return wrapper.response(res, 400, "No product fields supplied", null);
     }
 
+    let newImage;
     try {
       const existing = await getProductbyId(id);
       if (!existing.data.length) {
-        if (req.file) await removeLocalImage(imageUrl(req.file));
         return wrapper.response(res, 404, "Product not found", null);
       }
 
+      if (req.file) newImage = await uploadImage(req.file);
       const result = await editProduct(id, {
         product_name: product_name?.trim(),
         price,
@@ -202,12 +186,14 @@ module.exports = {
         size,
         category,
         description,
-        image: req.file ? imageUrl(req.file) : undefined,
+        image: newImage,
       });
 
-      if (req.file) {
+      if (newImage) {
+        const oldImage = existing.data[0].image;
+        newImage = undefined;
         try {
-          await removeLocalImage(existing.data[0].image);
+          await deleteStoredImage(oldImage);
         } catch (cleanupError) {
           console.error(
             "Could not remove previous product image:",
@@ -223,9 +209,9 @@ module.exports = {
         result.data[0]
       );
     } catch (error) {
-      if (req.file) {
+      if (newImage) {
         try {
-          await removeLocalImage(imageUrl(req.file));
+          await deleteStoredImage(newImage);
         } catch (cleanupError) {
           console.error(
             "Could not remove uploaded product image:",
@@ -266,7 +252,7 @@ module.exports = {
 
       await deleteProduct(id);
       try {
-        await removeLocalImage(existing.data[0].image);
+        await deleteStoredImage(existing.data[0].image);
       } catch (cleanupError) {
         console.error("Could not remove product image:", cleanupError);
       }

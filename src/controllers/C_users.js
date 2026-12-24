@@ -1,9 +1,8 @@
 const bcrypt = require("bcrypt");
-const fs = require("fs/promises");
-const path = require("path");
 const wrapper = require("../helpers/wrapper");
 const parsePagination = require("../helpers/pagination");
 const respondError = require("../helpers/respondError");
+const { deleteStoredImage, uploadImage } = require("../services/imageStorage");
 const {
   getProfile,
   getAllUser,
@@ -13,27 +12,6 @@ const {
   EditProfile,
   deleteUser,
 } = require("../repo/R_users");
-
-const imageDirectory = path.resolve(__dirname, "..", "..", "images");
-
-function imageUrl(file) {
-  return `/images/${file.filename}`;
-}
-
-async function removeLocalImage(image) {
-  if (typeof image !== "string" || !image.startsWith("/images/")) {
-    return;
-  }
-
-  const filePath = path.join(imageDirectory, path.basename(image));
-  try {
-    await fs.unlink(filePath);
-  } catch (error) {
-    if (error.code !== "ENOENT") {
-      console.error("Could not remove profile image:", error);
-    }
-  }
-}
 
 function validEmail(email) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
@@ -156,10 +134,10 @@ module.exports = {
   },
 
   editProfile: async (req, res) => {
-    let newImage = req.file ? imageUrl(req.file) : undefined;
+    let newImage;
     const reject = async (status, message) => {
       if (newImage) {
-        await removeLocalImage(newImage);
+        await deleteStoredImage(newImage);
         newImage = undefined;
       }
       return wrapper.response(res, status, message, null);
@@ -207,6 +185,7 @@ module.exports = {
         }
       }
 
+      if (req.file) newImage = await uploadImage(req.file);
       const updateUserData = {
         ...(username !== undefined && { username: username.trim() }),
         ...(email !== undefined && { email: email.trim().toLowerCase() }),
@@ -240,7 +219,7 @@ module.exports = {
         const oldImage = current.data[0].profile?.image;
         newImage = undefined;
         try {
-          await removeLocalImage(oldImage);
+          await deleteStoredImage(oldImage);
         } catch (cleanupError) {
           console.error(
             "Could not remove previous profile image:",
@@ -256,7 +235,7 @@ module.exports = {
     } catch (error) {
       if (newImage) {
         try {
-          await removeLocalImage(newImage);
+          await deleteStoredImage(newImage);
         } catch (cleanupError) {
           console.error(
             "Could not remove uploaded profile image:",

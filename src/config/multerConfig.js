@@ -1,20 +1,8 @@
 const multer = require("multer");
-const crypto = require("crypto");
 const path = require("path");
 
-const storage = multer.diskStorage({
-  destination: path.resolve(__dirname, "..", "..", "images"),
-  filename: (req, file, callback) => {
-    const extension = path.extname(file.originalname).toLowerCase();
-    callback(
-      null,
-      `${Date.now()}-${crypto.randomBytes(8).toString("hex")}${extension}`
-    );
-  },
-});
-
 module.exports = multer({
-  storage,
+  storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024 },
   fileFilter: (req, file, callback) => {
     const allowedTypes = {
