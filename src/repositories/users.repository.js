@@ -105,5 +105,15 @@ module.exports = {
     });
     return { status: data ? 200 : 404, data: data ? [data] : [] };
   },
+  getPasswordHash: (id) =>
+    prisma.user.findUnique({
+      where: { id: Number(id) },
+      select: { password: true },
+    }),
+  updatePassword: (id, currentHash, newHash) =>
+    prisma.user.updateMany({
+      where: { id: Number(id), password: currentHash },
+      data: { password: newHash },
+    }),
   getCountUser: () => prisma.user.count(),
 };

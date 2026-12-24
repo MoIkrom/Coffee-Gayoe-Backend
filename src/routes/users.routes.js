@@ -12,6 +12,7 @@ const {
   getUserbyId,
   editUser,
   editProfile,
+  changePassword,
   deleteUser,
 } = require("../controllers/users.controller");
 
@@ -38,6 +39,7 @@ usersRouter.patch(
   upload.single("image"),
   editProfile
 );
+usersRouter.patch("/password", isAuthenticated(), changePassword);
 usersRouter.get("/", isAuthenticated(), allowedRole("admin"), getAllUser);
 usersRouter.get("/:id", isAuthenticated(), allowedRole("admin"), getUserbyId);
 usersRouter.patch("/:id", isAuthenticated(), allowedRole("admin"), editUser);

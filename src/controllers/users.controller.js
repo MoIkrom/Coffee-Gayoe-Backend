@@ -11,6 +11,8 @@ const {
   EditUser,
   EditProfile,
   deleteUser,
+  getPasswordHash,
+  updatePassword,
 } = require("../repositories/users.repository");
 
 function validEmail(email) {
@@ -243,6 +245,72 @@ module.exports = {
           );
         }
       }
+      return respondError(res, error);
+    }
+  },
+
+  changePassword: async (req, res) => {
+    const { currentPassword, newPassword, confirmPassword } = req.body || {};
+    if (
+      typeof currentPassword !== "string" ||
+      !currentPassword ||
+      typeof newPassword !== "string" ||
+      typeof confirmPassword !== "string"
+    ) {
+      return wrapper.response(
+        res,
+        400,
+        "Current password, new password, and confirmation are required",
+        null
+      );
+    }
+    if (newPassword.length < 8) {
+      return wrapper.response(
+        res,
+        400,
+        "New password must be at least 8 characters",
+        null
+      );
+    }
+    if (newPassword !== confirmPassword) {
+      return wrapper.response(res, 400, "New passwords do not match", null);
+    }
+
+    try {
+      const userId = req.userPayload.user_id;
+      const user = await getPasswordHash(userId);
+      if (!user) {
+        return wrapper.response(res, 404, "User not found", null);
+      }
+      if (!(await bcrypt.compare(currentPassword, user.password))) {
+        return wrapper.response(
+          res,
+          400,
+          "Current password is incorrect",
+          null
+        );
+      }
+      if (currentPassword === newPassword) {
+        return wrapper.response(
+          res,
+          400,
+          "New password must be different from the current password",
+          null
+        );
+      }
+
+      const passwordHash = await bcrypt.hash(newPassword, 12);
+      const result = await updatePassword(userId, user.password, passwordHash);
+      if (result.count !== 1) {
+        return wrapper.response(
+          res,
+          409,
+          "Password changed during this request. Please try again.",
+          null
+        );
+      }
+      return wrapper.response(res, 200, "Password updated successfully", null);
+    } catch (error) {
       return respondError(res, error);
     }
   },
