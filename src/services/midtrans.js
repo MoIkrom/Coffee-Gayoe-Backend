@@ -16,7 +16,7 @@ function getMidtransConfig() {
       : "https://app.sandbox.midtrans.com/snap/v1/transactions",
     apiUrl: production
       ? "https://api.midtrans.com"
-      : "https://api.sandbox.midtrans.com",
+      : "https://api.sandbox.midtrans.com"
   };
 }
 
@@ -30,15 +30,15 @@ async function midtransRequest(url, serverKey, options = {}) {
     headers: {
       Authorization: authorizationHeader(serverKey),
       "Content-Type": "application/json",
-      ...(options.headers || {}),
+      ...(options.headers || {})
     },
-    signal: AbortSignal.timeout(15000),
+    signal: AbortSignal.timeout(15000)
   });
 
   const body = await response.json().catch(() => null);
   if (!response.ok) {
     const error = new Error(
-      body?.status_message || "Midtrans could not process the payment request",
+      body?.status_message || "Midtrans could not process the payment request"
     );
     error.status = 502;
     throw error;
@@ -70,7 +70,7 @@ async function createSnapTransaction({ orderId, amount, items, customer }) {
     callbacks = {
       finish: returnUrl.toString(),
       unfinish: returnUrl.toString(),
-      error: returnUrl.toString(),
+      error: returnUrl.toString()
     };
   }
 
@@ -78,11 +78,11 @@ async function createSnapTransaction({ orderId, amount, items, customer }) {
     id: String(item.productId),
     price: item.price,
     quantity: item.quantity,
-    name: item.product.productName.slice(0, 50),
+    name: item.product.productName.slice(0, 50)
   }));
   const subtotal = itemDetails.reduce(
     (total, item) => total + item.price * item.quantity,
-    0,
+    0
   );
   const tax = amount - subtotal;
   if (tax > 0) {
@@ -90,7 +90,7 @@ async function createSnapTransaction({ orderId, amount, items, customer }) {
       id: "tax",
       price: tax,
       quantity: 1,
-      name: "Tax",
+      name: "Tax"
     });
   }
 
@@ -102,19 +102,19 @@ async function createSnapTransaction({ orderId, amount, items, customer }) {
       body: JSON.stringify({
         transaction_details: {
           order_id: midtransOrderId,
-          gross_amount: amount,
+          gross_amount: amount
         },
         item_details: itemDetails,
         customer_details: {
           first_name: (customer.username || "Coffee Gayoe customer").slice(
             0,
-            50,
+            50
           ),
-          email: customer.email,
+          email: customer.email
         },
-        ...(callbacks && { callbacks }),
-      }),
-    },
+        ...(callbacks && { callbacks })
+      })
+    }
   );
 
   let redirectUrl;
@@ -145,7 +145,7 @@ async function getTransactionStatus(orderId) {
   return midtransRequest(
     `${config.apiUrl}/v2/${encodeURIComponent(orderId)}/status`,
     config.serverKey,
-    { method: "GET" },
+    { method: "GET" }
   );
 }
 
@@ -164,7 +164,7 @@ function verifyNotificationSignature(notification, serverKey) {
   const expected = crypto
     .createHash("sha512")
     .update(
-      `${notification.order_id}${notification.status_code}${notification.gross_amount}${serverKey}`,
+      `${notification.order_id}${notification.status_code}${notification.gross_amount}${serverKey}`
     )
     .digest("hex");
   const received = Buffer.from(notification.signature_key, "hex");
@@ -192,5 +192,5 @@ module.exports = {
   createSnapTransaction,
   getTransactionStatus,
   mapPaymentStatus,
-  verifyNotificationSignature,
+  verifyNotificationSignature
 };

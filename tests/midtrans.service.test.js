@@ -31,8 +31,8 @@ test("creates a hosted payment link without requiring frontend callbacks", async
       json: async () => ({
         token: "snap-token",
         redirect_url:
-          "https://app.sandbox.midtrans.com/snap/v2/vtweb/snap-token",
-      }),
+          "https://app.sandbox.midtrans.com/snap/v2/vtweb/snap-token"
+      })
     };
   };
 
@@ -44,10 +44,10 @@ test("creates a hosted payment link without requiring frontend callbacks", async
         productId: 7,
         price: 18000,
         quantity: 1,
-        product: { productName: "Kopi Gayo" },
-      },
+        product: { productName: "Kopi Gayo" }
+      }
     ],
-    customer: { username: "Ayu", email: "ayu@example.test" },
+    customer: { username: "Ayu", email: "ayu@example.test" }
   });
 
   assert.equal(
@@ -86,8 +86,8 @@ test("adds the order result callback when the frontend origin is configured", as
       json: async () => ({
         token: "snap-token",
         redirect_url:
-          "https://app.sandbox.midtrans.com/snap/v2/vtweb/snap-token",
-      }),
+          "https://app.sandbox.midtrans.com/snap/v2/vtweb/snap-token"
+      })
     };
   };
 
@@ -99,10 +99,10 @@ test("adds the order result callback when the frontend origin is configured", as
         productId: 7,
         price: 18000,
         quantity: 1,
-        product: { productName: "Kopi Gayo" },
-      },
+        product: { productName: "Kopi Gayo" }
+      }
     ],
-    customer: { username: "Ayu", email: "ayu@example.test" },
+    customer: { username: "Ayu", email: "ayu@example.test" }
   });
 
   const resultUrl =
@@ -110,7 +110,7 @@ test("adds the order result callback when the frontend origin is configured", as
   assert.deepEqual(sentPayload.callbacks, {
     finish: resultUrl,
     unfinish: resultUrl,
-    error: resultUrl,
+    error: resultUrl
   });
 });
 
@@ -136,7 +136,7 @@ test("rejects a Snap response with a non-Midtrans redirect URL", async (t) => {
   delete process.env.FRONTEND_URL;
   global.fetch = async () => ({
     ok: true,
-    json: async () => ({ redirect_url: "https://example.test/checkout" }),
+    json: async () => ({ redirect_url: "https://example.test/checkout" })
   });
 
   await assert.rejects(
@@ -148,10 +148,10 @@ test("rejects a Snap response with a non-Midtrans redirect URL", async (t) => {
           productId: 7,
           price: 18000,
           quantity: 1,
-          product: { productName: "Kopi Gayo" },
-        },
+          product: { productName: "Kopi Gayo" }
+        }
       ],
-      customer: { username: "Ayu", email: "ayu@example.test" },
+      customer: { username: "Ayu", email: "ayu@example.test" }
     }),
     { message: "Midtrans did not return a valid payment URL", status: 502 }
   );
