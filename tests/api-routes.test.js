@@ -111,7 +111,11 @@ function assertMidtransHelpers() {
     false
   );
   assert.strictEqual(midtrans.mapPaymentStatus("settlement"), "paid");
-  assert.strictEqual(midtrans.mapPaymentStatus("capture"), "paid");
+  assert.strictEqual(midtrans.mapPaymentStatus("capture", "accept"), "paid");
+  assert.strictEqual(
+    midtrans.mapPaymentStatus("capture", "challenge"),
+    "pending"
+  );
   assert.strictEqual(midtrans.mapPaymentStatus("expire"), "expired");
   assert.strictEqual(midtrans.mapPaymentStatus("refund"), "refunded");
   assert.strictEqual(midtrans.mapPaymentStatus("pending"), "pending");

@@ -48,7 +48,7 @@ async function midtransRequest(url, serverKey, options = {}) {
 
 async function createSnapTransaction({ orderId, amount, items, customer }) {
   const config = getMidtransConfig();
-  const midtransOrderId = `${orderId}-${Date.now().toString(36)}`;
+  const midtransOrderId = String(orderId);
   const frontendUrl = process.env.FRONTEND_URL;
   let callbacks;
   if (frontendUrl) {
@@ -188,9 +188,19 @@ function mapPaymentStatus(status, fraudStatus) {
   return null;
 }
 
+function getTransactionIdFromOrderId(orderId) {
+  if (typeof orderId !== "string") return null;
+  const match = orderId.match(/^([1-9]\d*)(?:-[a-z0-9]+)?$/);
+  if (!match) return null;
+
+  const transactionId = Number(match[1]);
+  return Number.isSafeInteger(transactionId) ? transactionId : null;
+}
+
 module.exports = {
   createSnapTransaction,
+  getTransactionIdFromOrderId,
   getTransactionStatus,
   mapPaymentStatus,
-  verifyNotificationSignature
+  verifyNotificationSignature,
 };

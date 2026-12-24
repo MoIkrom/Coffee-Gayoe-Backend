@@ -1,6 +1,10 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
-const { createSnapTransaction } = require("../src/services/midtrans");
+const {
+  createSnapTransaction,
+  getTransactionIdFromOrderId,
+  mapPaymentStatus
+} = require("../src/services/midtrans");
 
 test("creates a hosted payment link without requiring frontend callbacks", async (t) => {
   const originalFetch = global.fetch;
@@ -56,6 +60,7 @@ test("creates a hosted payment link without requiring frontend callbacks", async
   );
   assert.equal(sentPayload.callbacks, undefined);
   assert.equal(sentPayload.transaction_details.gross_amount, 19800);
+  assert.equal(sentPayload.transaction_details.order_id, "42");
 });
 
 test("adds the order result callback when the frontend origin is configured", async (t) => {
@@ -155,4 +160,16 @@ test("rejects a Snap response with a non-Midtrans redirect URL", async (t) => {
     }),
     { message: "Midtrans did not return a valid payment URL", status: 502 }
   );
+});
+
+test("maps capture status using Midtrans fraud status", () => {
+  assert.equal(mapPaymentStatus("capture", "accept"), "paid");
+  assert.equal(mapPaymentStatus("capture", "challenge"), "pending");
+});
+
+test("extracts transaction IDs from current and legacy Midtrans order IDs", () => {
+  assert.equal(getTransactionIdFromOrderId("42"), 42);
+  assert.equal(getTransactionIdFromOrderId("42-k9z2x"), 42);
+  assert.equal(getTransactionIdFromOrderId("0"), null);
+  assert.equal(getTransactionIdFromOrderId("not-an-order"), null);
 });
