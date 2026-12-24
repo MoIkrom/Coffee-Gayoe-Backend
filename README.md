@@ -175,6 +175,22 @@ access token in the `x-access-token` header. The API only accepts this request
 from an authenticated administrator; public registration always creates a
 regular user.
 
+### Midtrans payments and reports
+
+Set `SERVER_KEY_MIDTRANS`, `FRONTEND_URL`, and `MIDTRANS_IS_PRODUCTION` in the
+backend environment. Keep the Midtrans server key private; do not put it in the
+frontend environment. Use `MIDTRANS_IS_PRODUCTION=false` with sandbox
+credentials while testing. In the Midtrans dashboard, configure the payment
+notification URL as
+`https://<your-api-host>/api/v1/transactions/midtrans/notification`.
+
+Checkout creates a pending order and returns a hosted Midtrans payment link.
+The backend verifies notification signatures and confirms the order status
+with Midtrans before updating it. Admin reports only count confirmed paid
+orders. The report endpoint is `GET /api/v1/transactions/reports` and requires
+`from`, `to` (exclusive end), `bucket` (`hour`, `day`, or `month`), and
+`timezone` query parameters, plus an admin access token.
+
 ## API endpoints
 
 All API routes use the `/api/v1` prefix. `Public` means no login is needed;
@@ -195,6 +211,9 @@ administrator is required.
 | `/product`                     | `GET`, `POST`            | Public read; `Admin` create               |
 | `/product/:id`                 | `GET`, `PUT`, `DELETE`   | Public read; `Admin` update/delete        |
 | `/transactions`                | `GET`, `POST`            | `Admin` list; `User` create               |
+| `/transactions/reports`        | `GET`                    | `Admin` paid-sales report                 |
+| `/transactions/midtrans/notification` | `POST`              | Midtrans signed notification              |
+| `/transactions/:id/status`     | `GET`                    | Order owner or `Admin`                     |
 | `/transactions/history/:id`    | `GET`                    | Own history or `Admin`                    |
 | `/cart`                        | `POST`                   | `User`                                    |
 | `/promos`                      | `GET`, `POST`            | Public read; `Admin` create               |

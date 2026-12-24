@@ -1,4 +1,5 @@
 const prisma = require("../config/prisma");
+const { Prisma } = require("@prisma/client");
 
 module.exports = {
   createTransactions: async (userId, items) => {
@@ -27,10 +28,11 @@ module.exports = {
         price: productsById.get(productId).price,
       };
     });
-    const totalBelanja = transactionItems.reduce(
+    const subtotal = transactionItems.reduce(
       (total, item) => total + item.price * item.quantity,
       0
     );
+    const totalBelanja = subtotal + Math.round(subtotal * 0.1);
     if (!Number.isSafeInteger(totalBelanja) || totalBelanja > 2147483647) {
       const error = new Error("Transaction total exceeds the supported range");
       error.status = 400;
@@ -56,6 +58,87 @@ module.exports = {
         user: { select: { id: true, username: true, email: true } },
       },
     }),
+  updateTransactionStatus: (transactionId, status) =>
+    prisma.transaction.update({
+      where: { id: Number(transactionId) },
+      data: { status },
+    }),
+  getDashboardReport: async ({ from, to, bucket, timezone }) => {
+    const paidStatuses = ["paid", "settlement", "capture"];
+    const dateFormat =
+      bucket === "hour"
+        ? 'YYYY-MM-DD"T"HH24:00'
+        : bucket === "month"
+        ? "YYYY-MM"
+        : "YYYY-MM-DD";
+    const period = Prisma.sql`
+      date_trunc(${bucket}, t.created_at AT TIME ZONE ${timezone})
+    `;
+
+    const [paid, pendingOrders, trend, topProducts] = await Promise.all([
+      prisma.transaction.aggregate({
+        where: {
+          createdAt: { gte: from, lt: to },
+          status: { in: paidStatuses },
+        },
+        _sum: { totalBelanja: true },
+        _count: { _all: true },
+      }),
+      prisma.transaction.count({
+        where: {
+          createdAt: { gte: from, lt: to },
+          status: "pending",
+        },
+      }),
+      prisma.$queryRaw`
+        SELECT
+          to_char(${period}, ${dateFormat}) AS "period",
+          SUM(t.total_belanja)::bigint AS "revenue",
+          COUNT(*)::int AS "orders"
+        FROM transactions t
+        WHERE t.created_at >= ${from}
+          AND t.created_at < ${to}
+          AND t.status IN ('paid', 'settlement', 'capture')
+        GROUP BY ${period}
+        ORDER BY ${period} ASC
+      `,
+      prisma.$queryRaw`
+        SELECT
+          p.id,
+          p.product_name AS "productName",
+          SUM(ti.quantity)::int AS "quantity",
+          SUM(ti.quantity * ti.price)::bigint AS "revenue"
+        FROM transaction_items ti
+        INNER JOIN transactions t ON t.id = ti.transaction_id
+        INNER JOIN products p ON p.id = ti.product_id
+        WHERE t.created_at >= ${from}
+          AND t.created_at < ${to}
+          AND t.status IN ('paid', 'settlement', 'capture')
+        GROUP BY p.id, p.product_name
+        ORDER BY SUM(ti.quantity) DESC, SUM(ti.quantity * ti.price) DESC
+        LIMIT 5
+      `,
+    ]);
+
+    return {
+      summary: {
+        paidIncome: paid._sum.totalBelanja || 0,
+        paidOrders: paid._count._all,
+        pendingOrders,
+      },
+      trend: trend.map((row) => ({
+        period: row.period,
+        revenue: Number(row.revenue),
+        orders: row.orders,
+      })),
+      topProducts: topProducts.map((row) => ({
+        id: row.id,
+        productName: row.productName,
+        quantity: row.quantity,
+        revenue: Number(row.revenue),
+      })),
+    };
+  },
   getCountTransactions: () => prisma.transaction.count(),
   getAllTransactions: async (offset, limit) => {
     const data = await prisma.transaction.findMany({
