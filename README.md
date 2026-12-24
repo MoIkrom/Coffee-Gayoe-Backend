@@ -122,11 +122,11 @@ and their secure URLs are saved in the database.
 
 Useful commands:
 
-| Command                 | Purpose                          |
-| ----------------------- | -------------------------------- |
-| `npm run prisma:studio` | Open Prisma Studio.              |
-| `npm run lint`          | Lint source and route tests.     |
-| `npm run test:routes`   | Run router and HTTP smoke tests. |
+| Command                  | Purpose                                 |
+| ------------------------ | --------------------------------------- |
+| `npm run prisma:studio`  | Open Prisma Studio.                     |
+| `npm run lint`           | Lint source and route tests.            |
+| `npm run test:routes`    | Run router and HTTP smoke tests.        |
 | `npm run seed:aceh-menu` | Add missing Acehnese sample menu items. |
 
 ### Adding the Aceh sample menu
@@ -222,8 +222,19 @@ Midtrans dashboard, configure the payment notification URL as
 `https://<your-api-host>/api/v1/transactions/midtrans/notification`.
 
 Checkout creates a pending order and returns a hosted Midtrans payment link.
-The backend verifies notification signatures and confirms the order status
-with Midtrans before updating it. Admin reports only count confirmed paid
+Every transaction is stored with its user, UUID `orderId`, item quantities,
+and price snapshots. The same UUID is sent to Midtrans as the order ID and is
+included in checkout and transaction history responses. Existing numeric
+Midtrans order IDs are retained for in-flight payments during migration.
+User deletion is blocked while transaction history exists, so financial records
+are not deleted by the user cleanup endpoint.
+The frontend should use the checkout response's `orderId` (or the `order_id`
+query parameter on the payment return page) to request
+`GET /api/v1/transactions/{orderId}/status` with the user's access token.
+Valid signed Midtrans notifications update the stored payment status directly
+from the notification and return HTTP 200; invalid signatures are rejected.
+For sandbox notifications, Vercel must use the sandbox `SERVER_KEY_MIDTRANS`
+and `MIDTRANS_IS_PRODUCTION=false`. Admin reports only count confirmed paid
 orders. The report endpoint is `GET /api/v1/transactions/reports` and requires
 `from`, `to` (exclusive end), `bucket` (`hour`, `day`, or `month`), and
 `timezone` query parameters, plus an admin access token.
@@ -234,27 +245,27 @@ All API routes use the `/api/v1` prefix. `Public` means no login is needed;
 `User` means a valid access token is required; `Admin` means an authenticated
 administrator is required.
 
-| Endpoint                       | Methods                  | Access                                    |
-| ------------------------------ | ------------------------ | ----------------------------------------- |
-| `/auth`                        | `POST`, `DELETE`         | Public login; logout requires `User`      |
-| `/auth/refresh`                | `POST`                   | Refresh token in request body             |
-| `/auth/password-reset/request` | `POST`                   | Public                                    |
-| `/auth/password-reset/confirm` | `POST`                   | Public                                    |
-| `/users`                       | `POST`, `GET`            | Public registration; `Admin` user listing |
-| `/users/admins`                | `POST`                   | `Admin` create administrator               |
-| `/users/profile`               | `GET`                    | `User`                                    |
-| `/users/profile/:id`           | `PATCH`                  | `User`; own profile or `Admin`            |
-| `/users/:id`                   | `GET`, `PATCH`, `DELETE` | `Admin`                                   |
-| `/product`                     | `GET`, `POST`            | Public read; `Admin` create               |
-| `/product/:id`                 | `GET`, `PUT`, `DELETE`   | Public read; `Admin` update/delete        |
-| `/transactions`                | `GET`, `POST`            | `Admin` list; `User` create               |
-| `/transactions/reports`        | `GET`                    | `Admin` paid-sales report                 |
-| `/transactions/midtrans/notification` | `POST`              | Midtrans signed notification              |
-| `/transactions/:id/status`     | `GET`                    | Order owner or `Admin`                     |
-| `/transactions/history/:id`    | `GET`                    | Own history or `Admin`                    |
-| `/cart`                        | `POST`                   | `User`                                    |
-| `/promos`                      | `GET`, `POST`            | Public read; `Admin` create               |
-| `/promos/:id`                  | `GET`, `PATCH`, `DELETE` | Public read; `Admin` update/delete        |
+| Endpoint                              | Methods                  | Access                                                       |
+| ------------------------------------- | ------------------------ | ------------------------------------------------------------ |
+| `/auth`                               | `POST`, `DELETE`         | Public login; logout requires `User`                         |
+| `/auth/refresh`                       | `POST`                   | Refresh token in request body                                |
+| `/auth/password-reset/request`        | `POST`                   | Public                                                       |
+| `/auth/password-reset/confirm`        | `POST`                   | Public                                                       |
+| `/users`                              | `POST`, `GET`            | Public registration; `Admin` user listing                    |
+| `/users/admins`                       | `POST`                   | `Admin` create administrator                                 |
+| `/users/profile`                      | `GET`                    | `User`                                                       |
+| `/users/profile/:id`                  | `PATCH`                  | `User`; own profile or `Admin`                               |
+| `/users/:id`                          | `GET`, `PATCH`, `DELETE` | `Admin`                                                      |
+| `/product`                            | `GET`, `POST`            | Public read; `Admin` create                                  |
+| `/product/:id`                        | `GET`, `PUT`, `DELETE`   | Public read; `Admin` update/delete                           |
+| `/transactions`                       | `GET`, `POST`            | `Admin` list; `User` create                                  |
+| `/transactions/reports`               | `GET`                    | `Admin` paid-sales report                                    |
+| `/transactions/midtrans/notification` | `POST`                   | Midtrans signed notification                                 |
+| `/transactions/:id/status`            | `GET`                    | Order owner or `Admin`; accepts numeric ID or UUID `orderId` |
+| `/transactions/history/:id`           | `GET`                    | Own history or `Admin`                                       |
+| `/cart`                               | `POST`                   | `User`                                                       |
+| `/promos`                             | `GET`, `POST`            | Public read; `Admin` create                                  |
+| `/promos/:id`                         | `GET`, `PATCH`, `DELETE` | Public read; `Admin` update/delete                           |
 
 Product, user, and transaction list endpoints accept `page` and `limit` query
 parameters (default page `1`, default limit `20`, maximum limit `100`). Product

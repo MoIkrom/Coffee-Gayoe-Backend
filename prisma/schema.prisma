@@ -21,10 +21,10 @@ model User {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
 
-  profile      Profile?
-  transactions Transaction[]
-  tokens       Token[]
-  carts        Cart[]
+  profile             Profile?
+  transactions        Transaction[]
+  tokens              Token[]
+  carts               Cart[]
   passwordResetTokens PasswordResetToken[]
 
   @@map("users")
@@ -84,14 +84,16 @@ model Promo {
 }
 
 model Transaction {
-  id         Int                 @id @default(autoincrement())
-  userId     Int                 @map("user_id")
-  totalBelanja Int               @map("total_belanja")
-  status     String              @default("pending")
-  createdAt  DateTime            @default(now()) @map("created_at")
-  updatedAt  DateTime            @default(now()) @updatedAt @map("updated_at")
+  id              Int      @id @default(autoincrement())
+  orderId         String   @unique @default(uuid()) @map("order_id") @db.Uuid
+  midtransOrderId String   @unique @map("midtrans_order_id")
+  userId          Int      @map("user_id")
+  totalBelanja    Int      @map("total_belanja")
+  status          String   @default("pending")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at")
 
-  user  User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user  User              @relation(fields: [userId], references: [id], onDelete: Restrict)
   items TransactionItem[]
 
   @@index([userId])
@@ -99,9 +101,9 @@ model Transaction {
 }
 
 model TransactionItem {
-  id            Int      @id @default(autoincrement())
-  transactionId Int      @map("transaction_id")
-  productId     Int      @map("product_id")
+  id            Int @id @default(autoincrement())
+  transactionId Int @map("transaction_id")
+  productId     Int @map("product_id")
   quantity      Int
   price         Int
 

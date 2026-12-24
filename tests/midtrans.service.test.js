@@ -1,9 +1,10 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
+const crypto = require("node:crypto");
 const {
   createSnapTransaction,
-  getTransactionIdFromOrderId,
-  mapPaymentStatus
+  mapPaymentStatus,
+  verifyNotificationSignature,
 } = require("../src/services/midtrans");
 
 test("creates a hosted payment link without requiring frontend callbacks", async (t) => {
@@ -35,23 +36,23 @@ test("creates a hosted payment link without requiring frontend callbacks", async
       json: async () => ({
         token: "snap-token",
         redirect_url:
-          "https://app.sandbox.midtrans.com/snap/v2/vtweb/snap-token"
-      })
+          "https://app.sandbox.midtrans.com/snap/v2/vtweb/snap-token",
+      }),
     };
   };
 
   const result = await createSnapTransaction({
-    orderId: "42",
+    orderId: "1b3c2a8e-99e9-4bf8-83ef-2a347093f815",
     amount: 19800,
     items: [
       {
         productId: 7,
         price: 18000,
         quantity: 1,
-        product: { productName: "Kopi Gayo" }
-      }
+        product: { productName: "Kopi Gayo" },
+      },
     ],
-    customer: { username: "Ayu", email: "ayu@example.test" }
+    customer: { username: "Ayu", email: "ayu@example.test" },
   });
 
   assert.equal(
@@ -60,7 +61,10 @@ test("creates a hosted payment link without requiring frontend callbacks", async
   );
   assert.equal(sentPayload.callbacks, undefined);
   assert.equal(sentPayload.transaction_details.gross_amount, 19800);
-  assert.equal(sentPayload.transaction_details.order_id, "42");
+  assert.equal(
+    sentPayload.transaction_details.order_id,
+    "1b3c2a8e-99e9-4bf8-83ef-2a347093f815"
+  );
 });
 
 test("adds the order result callback when the frontend origin is configured", async (t) => {
@@ -91,31 +95,31 @@ test("adds the order result callback when the frontend origin is configured", as
       json: async () => ({
         token: "snap-token",
         redirect_url:
-          "https://app.sandbox.midtrans.com/snap/v2/vtweb/snap-token"
-      })
+          "https://app.sandbox.midtrans.com/snap/v2/vtweb/snap-token",
+      }),
     };
   };
 
   await createSnapTransaction({
-    orderId: "42",
+    orderId: "1b3c2a8e-99e9-4bf8-83ef-2a347093f815",
     amount: 19800,
     items: [
       {
         productId: 7,
         price: 18000,
         quantity: 1,
-        product: { productName: "Kopi Gayo" }
-      }
+        product: { productName: "Kopi Gayo" },
+      },
     ],
-    customer: { username: "Ayu", email: "ayu@example.test" }
+    customer: { username: "Ayu", email: "ayu@example.test" },
   });
 
   const resultUrl =
-    "https://coffee-gayoe.vercel.app/payment/result?order_id=42";
+    "https://coffee-gayoe.vercel.app/payment/result?order_id=1b3c2a8e-99e9-4bf8-83ef-2a347093f815";
   assert.deepEqual(sentPayload.callbacks, {
     finish: resultUrl,
     unfinish: resultUrl,
-    error: resultUrl
+    error: resultUrl,
   });
 });
 
@@ -141,7 +145,7 @@ test("rejects a Snap response with a non-Midtrans redirect URL", async (t) => {
   delete process.env.FRONTEND_URL;
   global.fetch = async () => ({
     ok: true,
-    json: async () => ({ redirect_url: "https://example.test/checkout" })
+    json: async () => ({ redirect_url: "https://example.test/checkout" }),
   });
 
   await assert.rejects(
@@ -153,10 +157,10 @@ test("rejects a Snap response with a non-Midtrans redirect URL", async (t) => {
           productId: 7,
           price: 18000,
           quantity: 1,
-          product: { productName: "Kopi Gayo" }
-        }
+          product: { productName: "Kopi Gayo" },
+        },
       ],
-      customer: { username: "Ayu", email: "ayu@example.test" }
+      customer: { username: "Ayu", email: "ayu@example.test" },
     }),
     { message: "Midtrans did not return a valid payment URL", status: 502 }
   );
@@ -167,9 +171,30 @@ test("maps capture status using Midtrans fraud status", () => {
   assert.equal(mapPaymentStatus("capture", "challenge"), "pending");
 });
 
-test("extracts transaction IDs from current and legacy Midtrans order IDs", () => {
-  assert.equal(getTransactionIdFromOrderId("42"), 42);
-  assert.equal(getTransactionIdFromOrderId("42-k9z2x"), 42);
-  assert.equal(getTransactionIdFromOrderId("0"), null);
-  assert.equal(getTransactionIdFromOrderId("not-an-order"), null);
+test("validates Midtrans notification signatures for UUID order IDs", () => {
+  const serverKey = "test-server-key";
+  const notification = {
+    order_id: "1b3c2a8e-99e9-4bf8-83ef-2a347093f815",
+    status_code: "200",
+    gross_amount: "22000.00",
+  };
+  notification.signature_key = crypto
+    .createHash("sha512")
+    .update(
+      `${notification.order_id}${notification.status_code}${notification.gross_amount}${serverKey}`
+    )
+    .digest("hex");
+
+  assert.equal(verifyNotificationSignature(notification, serverKey), true);
+  assert.equal(
+    verifyNotificationSignature(notification, "wrong-server-key"),
+    false
+  );
+  assert.equal(
+    verifyNotificationSignature(
+      { ...notification, gross_amount: "22001.00" },
+      serverKey
+    ),
+    false
+  );
 });

@@ -1,5 +1,11 @@
 const prisma = require("../config/prisma");
 const { Prisma } = require("@prisma/client");
+const { randomUUID } = require("crypto");
+
+const transactionDetailsInclude = {
+  items: { include: { product: true } },
+  user: { select: { id: true, username: true, email: true } },
+};
 
 module.exports = {
   createTransactions: async (userId, items) => {
@@ -39,8 +45,11 @@ module.exports = {
       throw error;
     }
 
+    const orderId = randomUUID();
     const transaction = await prisma.transaction.create({
       data: {
+        orderId,
+        midtransOrderId: orderId,
         userId: Number(userId),
         totalBelanja,
         status: "pending",
@@ -53,10 +62,17 @@ module.exports = {
   getTransactionDetails: (transactionId) =>
     prisma.transaction.findUnique({
       where: { id: Number(transactionId) },
-      include: {
-        items: { include: { product: true } },
-        user: { select: { id: true, username: true, email: true } },
-      },
+      include: transactionDetailsInclude,
+    }),
+  getTransactionByOrderId: (orderId) =>
+    prisma.transaction.findUnique({
+      where: { orderId },
+      include: transactionDetailsInclude,
+    }),
+  getTransactionByMidtransOrderId: (midtransOrderId) =>
+    prisma.transaction.findUnique({
+      where: { midtransOrderId },
+      include: transactionDetailsInclude,
     }),
   updateTransactionStatus: (transactionId, status) =>
     prisma.transaction.update({

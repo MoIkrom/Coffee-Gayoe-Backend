@@ -5,6 +5,8 @@ const {
   getAllTransactions,
   getCountTransactions,
   getTransactionDetails,
+  getTransactionByOrderId,
+  getTransactionByMidtransOrderId,
   createTransactions,
   getCountHistory,
   getHistory,
@@ -13,7 +15,6 @@ const {
 } = require("../repositories/transaction.repository");
 const {
   createSnapTransaction,
-  getTransactionIdFromOrderId,
   getTransactionStatus,
   mapPaymentStatus,
   verifyNotificationSignature,
@@ -34,7 +35,7 @@ function isValidTimezone(timezone) {
 async function syncPaymentStatus(transaction, providerStatus, expectedOrderId) {
   if (
     providerStatus.order_id !== expectedOrderId ||
-    getTransactionIdFromOrderId(expectedOrderId) !== transaction.id ||
+    transaction.midtransOrderId !== expectedOrderId ||
     Number(providerStatus.gross_amount) !== transaction.totalBelanja
   ) {
     const error = new Error("Payment details do not match this order");
@@ -47,7 +48,11 @@ async function syncPaymentStatus(transaction, providerStatus, expectedOrderId) {
     providerStatus.fraud_status
   );
   if (!status) return transaction.status;
-  if (paidStatuses.has(transaction.status) && status === "pending") {
+  if (
+    paidStatuses.has(transaction.status) &&
+    !paidStatuses.has(status) &&
+    status !== "refunded"
+  ) {
     return transaction.status;
   }
   if (transaction.status === "refunded" && status !== "refunded") {
@@ -153,7 +158,7 @@ module.exports = {
       let snapTransaction;
       try {
         snapTransaction = await createSnapTransaction({
-          orderId: String(transactionDetails.id),
+          orderId: transactionDetails.midtransOrderId,
           amount: transactionDetails.totalBelanja,
           items: transactionDetails.items,
           customer: transactionDetails.user,
@@ -179,7 +184,8 @@ module.exports = {
       typeof notification.order_id !== "string" ||
       typeof notification.status_code !== "string" ||
       typeof notification.gross_amount !== "string" ||
-      typeof notification.signature_key !== "string"
+      typeof notification.signature_key !== "string" ||
+      typeof notification.transaction_status !== "string"
     ) {
       return wrapper.response(res, 400, "Invalid payment notification", null);
     }
@@ -196,20 +202,16 @@ module.exports = {
       return wrapper.response(res, 401, "Invalid payment signature", null);
     }
 
-    const transactionId = getTransactionIdFromOrderId(notification.order_id);
-    if (!transactionId) {
-      return wrapper.response(res, 400, "Invalid order ID", null);
-    }
-
     try {
-      const transaction = await getTransactionDetails(transactionId);
+      const transaction = await getTransactionByMidtransOrderId(
+        notification.order_id
+      );
       if (!transaction) {
         return wrapper.response(res, 404, "Order not found", null);
       }
-      const providerStatus = await getTransactionStatus(notification.order_id);
       const status = await syncPaymentStatus(
         transaction,
-        providerStatus,
+        notification,
         notification.order_id
       );
       return wrapper.response(res, 200, "Payment notification processed", {
@@ -222,13 +224,13 @@ module.exports = {
   },
 
   getPaymentStatus: async (req, res) => {
-    const transactionId = Number(req.params.id);
-    if (!Number.isSafeInteger(transactionId) || transactionId < 1) {
-      return wrapper.response(res, 400, "Invalid transaction ID", null);
-    }
-
     try {
-      const transaction = await getTransactionDetails(transactionId);
+      const transactionId = Number(req.params.id);
+      const isNumericId =
+        Number.isSafeInteger(transactionId) && transactionId > 0;
+      const transaction = isNumericId
+        ? await getTransactionDetails(transactionId)
+        : await getTransactionByOrderId(req.params.id);
       if (!transaction) {
         return wrapper.response(res, 404, "Order not found", null);
       }
@@ -242,16 +244,17 @@ module.exports = {
       let status = transaction.status;
       if (status === "pending") {
         const providerStatus = await getTransactionStatus(
-          String(transaction.id)
+          transaction.midtransOrderId
         );
         status = await syncPaymentStatus(
           transaction,
           providerStatus,
-          String(transaction.id)
+          transaction.midtransOrderId
         );
       }
       return wrapper.response(res, 200, "Payment status retrieved", {
         id: transaction.id,
+        orderId: transaction.orderId,
         status,
       });
     } catch (error) {

@@ -16,7 +16,7 @@ function getMidtransConfig() {
       : "https://app.sandbox.midtrans.com/snap/v1/transactions",
     apiUrl: production
       ? "https://api.midtrans.com"
-      : "https://api.sandbox.midtrans.com"
+      : "https://api.sandbox.midtrans.com",
   };
 }
 
@@ -30,9 +30,9 @@ async function midtransRequest(url, serverKey, options = {}) {
     headers: {
       Authorization: authorizationHeader(serverKey),
       "Content-Type": "application/json",
-      ...(options.headers || {})
+      ...(options.headers || {}),
     },
-    signal: AbortSignal.timeout(15000)
+    signal: AbortSignal.timeout(15000),
   });
 
   const body = await response.json().catch(() => null);
@@ -70,7 +70,7 @@ async function createSnapTransaction({ orderId, amount, items, customer }) {
     callbacks = {
       finish: returnUrl.toString(),
       unfinish: returnUrl.toString(),
-      error: returnUrl.toString()
+      error: returnUrl.toString(),
     };
   }
 
@@ -78,7 +78,7 @@ async function createSnapTransaction({ orderId, amount, items, customer }) {
     id: String(item.productId),
     price: item.price,
     quantity: item.quantity,
-    name: item.product.productName.slice(0, 50)
+    name: item.product.productName.slice(0, 50),
   }));
   const subtotal = itemDetails.reduce(
     (total, item) => total + item.price * item.quantity,
@@ -90,7 +90,7 @@ async function createSnapTransaction({ orderId, amount, items, customer }) {
       id: "tax",
       price: tax,
       quantity: 1,
-      name: "Tax"
+      name: "Tax",
     });
   }
 
@@ -102,7 +102,7 @@ async function createSnapTransaction({ orderId, amount, items, customer }) {
       body: JSON.stringify({
         transaction_details: {
           order_id: midtransOrderId,
-          gross_amount: amount
+          gross_amount: amount,
         },
         item_details: itemDetails,
         customer_details: {
@@ -110,10 +110,10 @@ async function createSnapTransaction({ orderId, amount, items, customer }) {
             0,
             50
           ),
-          email: customer.email
+          email: customer.email,
         },
-        ...(callbacks && { callbacks })
-      })
+        ...(callbacks && { callbacks }),
+      }),
     }
   );
 
@@ -188,18 +188,8 @@ function mapPaymentStatus(status, fraudStatus) {
   return null;
 }
 
-function getTransactionIdFromOrderId(orderId) {
-  if (typeof orderId !== "string") return null;
-  const match = orderId.match(/^([1-9]\d*)(?:-[a-z0-9]+)?$/);
-  if (!match) return null;
-
-  const transactionId = Number(match[1]);
-  return Number.isSafeInteger(transactionId) ? transactionId : null;
-}
-
 module.exports = {
   createSnapTransaction,
-  getTransactionIdFromOrderId,
   getTransactionStatus,
   mapPaymentStatus,
   verifyNotificationSignature,

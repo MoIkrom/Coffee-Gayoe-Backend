@@ -208,6 +208,12 @@ async function main() {
         undefined,
         401,
       ],
+      [
+        "GET",
+        "/api/v1/transactions/1b3c2a8e-99e9-4bf8-83ef-2a347093f815/status",
+        undefined,
+        401,
+      ],
       ["POST", "/api/v1/transactions", {}, 401],
       ["POST", "/api/v1/transactions/midtrans/notification", {}, 400],
       ["GET", "/api/v1/transactions/history/1", undefined, 401],

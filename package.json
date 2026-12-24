@@ -20,7 +20,8 @@
     "admin:create": "node scripts/create-admin.js",
     "seed:aceh-menu": "node scripts/seed-aceh-menu.js",
     "test:routes": "node tests/api-routes.test.js",
-    "test:jwt-runtime": "node tests/jwt-buffer-compat.test.js"
+    "test:jwt-runtime": "node tests/jwt-buffer-compat.test.js",
+    "test:unit": "node --test tests/midtrans.service.test.js tests/transaction.repository.test.js tests/transaction.webhook.test.js"
   },
   "repository": {
     "type": "git",
