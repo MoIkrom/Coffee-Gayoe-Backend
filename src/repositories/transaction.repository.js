@@ -99,8 +99,8 @@ module.exports = {
         WHERE t.created_at >= ${from}
           AND t.created_at < ${to}
           AND t.status IN ('paid', 'settlement', 'capture')
-        GROUP BY ${period}
-        ORDER BY ${period} ASC
+        GROUP BY 1
+        ORDER BY 1 ASC
       `,
       prisma.$queryRaw`
         SELECT
