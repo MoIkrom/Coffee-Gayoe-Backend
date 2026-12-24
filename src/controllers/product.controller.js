@@ -11,10 +11,17 @@ const {
   deleteProduct,
 } = require("../repositories/product.repository");
 
-function validPrice(value) {
-  return (
-    value !== undefined && Number.isFinite(Number(value)) && Number(value) > 0
-  );
+function parsePrice(value) {
+  if (value === undefined || value === null) return null;
+  const raw = String(value).trim();
+  const normalized = /^\d{1,3}(?:\.\d{3})+$/.test(raw)
+    ? raw.replace(/\./g, "")
+    : raw;
+  if (!/^\d+$/.test(normalized)) return null;
+  const price = Number(normalized);
+  return Number.isSafeInteger(price) && price > 0 && price <= 2147483647
+    ? price
+    : null;
 }
 
 function validStock(value) {
@@ -74,12 +81,14 @@ module.exports = {
       return wrapper.response(res, 422, "Image must be provided", null);
     }
 
-    const { product_name, price, stock, size, category, description } =
-      req.body || {};
+    const body = req.body || {};
+    const product_name = body.product_name ?? body.productName;
+    const { price, stock, size, category, description } = body;
     if (typeof product_name !== "string" || !product_name.trim()) {
       return wrapper.response(res, 400, "Product name is required", null);
     }
-    if (!validPrice(price)) {
+    const parsedPrice = parsePrice(price);
+    if (parsedPrice === null) {
       return wrapper.response(
         res,
         400,
@@ -101,7 +110,7 @@ module.exports = {
       storedImage = await uploadImage(req.file);
       const result = await newProduct({
         product_name: product_name.trim(),
-        price,
+        price: parsedPrice,
         stock,
         size,
         category,
@@ -135,15 +144,17 @@ module.exports = {
       return wrapper.response(res, 400, "Invalid product ID", null);
     }
 
-    const { product_name, price, stock, size, category, description } =
-      req.body || {};
+    const body = req.body || {};
+    const product_name = body.product_name ?? body.productName;
+    const { price, stock, size, category, description } = body;
     if (
       product_name !== undefined &&
       (typeof product_name !== "string" || !product_name.trim())
     ) {
       return wrapper.response(res, 400, "Invalid product name", null);
     }
-    if (price !== undefined && !validPrice(price)) {
+    const parsedPrice = price === undefined ? undefined : parsePrice(price);
+    if (price !== undefined && parsedPrice === null) {
       return wrapper.response(
         res,
         400,
@@ -181,7 +192,7 @@ module.exports = {
       if (req.file) newImage = await uploadImage(req.file);
       const result = await editProduct(id, {
         product_name: product_name?.trim(),
-        price,
+        price: parsedPrice,
         stock,
         size,
         category,

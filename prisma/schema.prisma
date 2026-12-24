@@ -90,6 +90,10 @@ model Transaction {
   userId          Int      @map("user_id")
   totalBelanja    Int      @map("total_belanja")
   status          String   @default("pending")
+  orderType       String   @default("online") @map("order_type")
+  deliveryAddress String?  @map("delivery_address")
+  tableNumber     String?  @map("table_number")
+  stockDeducted   Boolean  @default(false) @map("stock_deducted")
   createdAt       DateTime @default(now()) @map("created_at")
   updatedAt       DateTime @default(now()) @updatedAt @map("updated_at")
 

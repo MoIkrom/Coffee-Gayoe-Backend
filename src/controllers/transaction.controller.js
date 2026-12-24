@@ -22,6 +22,13 @@ const {
 
 const maxInteger = 2147483647;
 const paidStatuses = new Set(["paid", "settlement", "capture"]);
+const terminalStatuses = new Set(["failed", "expired", "refunded"]);
+const transactionSortFields = new Set([
+  "createdAt",
+  "totalBelanja",
+  "orderId",
+  "status",
+]);
 
 function isValidTimezone(timezone) {
   try {
@@ -48,14 +55,12 @@ async function syncPaymentStatus(transaction, providerStatus, expectedOrderId) {
     providerStatus.fraud_status
   );
   if (!status) return transaction.status;
+  if (terminalStatuses.has(transaction.status)) return transaction.status;
   if (
     paidStatuses.has(transaction.status) &&
     !paidStatuses.has(status) &&
     status !== "refunded"
   ) {
-    return transaction.status;
-  }
-  if (transaction.status === "refunded" && status !== "refunded") {
     return transaction.status;
   }
   if (status !== transaction.status) {
@@ -70,10 +75,27 @@ module.exports = {
     if (!pagination) {
       return wrapper.response(res, 400, "Invalid pagination values", null);
     }
+    const search = req.query.search === undefined ? "" : req.query.search;
+    const sortBy =
+      req.query.sortBy === undefined ? "createdAt" : req.query.sortBy;
+    const sortOrder =
+      req.query.sortOrder === undefined ? "desc" : req.query.sortOrder;
+    if (
+      typeof search !== "string" ||
+      search.length > 100 ||
+      typeof sortBy !== "string" ||
+      !transactionSortFields.has(sortBy) ||
+      typeof sortOrder !== "string" ||
+      !["asc", "desc"].includes(sortOrder)
+    ) {
+      return wrapper.response(res, 400, "Invalid transaction filters", null);
+    }
+
+    const filters = { search: search.trim(), sortBy, sortOrder };
     try {
       const [totalData, result] = await Promise.all([
-        getCountTransactions(),
-        getAllTransactions(pagination.offset, pagination.limit),
+        getCountTransactions(filters),
+        getAllTransactions(pagination.offset, pagination.limit, filters),
       ]);
       return wrapper.response(
         res,
@@ -126,7 +148,7 @@ module.exports = {
   },
 
   createTransaction: async (req, res) => {
-    const { items } = req.body || {};
+    const { items, orderType, deliveryAddress, tableNumber } = req.body || {};
     if (
       !Array.isArray(items) ||
       items.length === 0 ||
@@ -149,9 +171,31 @@ module.exports = {
         null
       );
     }
+    if (
+      !["dine_in", "takeaway", "online"].includes(orderType) ||
+      (orderType === "dine_in" &&
+        (typeof tableNumber !== "string" ||
+          !tableNumber.trim() ||
+          tableNumber.trim().length > 32)) ||
+      (orderType === "online" &&
+        (typeof deliveryAddress !== "string" ||
+          !deliveryAddress.trim() ||
+          deliveryAddress.trim().length > 500))
+    ) {
+      return wrapper.response(
+        res,
+        400,
+        "Invalid order fulfillment details",
+        null
+      );
+    }
 
     try {
-      const result = await createTransactions(req.userPayload.user_id, items);
+      const result = await createTransactions(req.userPayload.user_id, items, {
+        orderType,
+        deliveryAddress: orderType === "online" ? deliveryAddress.trim() : null,
+        tableNumber: orderType === "dine_in" ? tableNumber.trim() : null,
+      });
       const transactionDetails = await getTransactionDetails(
         result.transaction.id
       );

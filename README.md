@@ -119,6 +119,9 @@ Configure `CLOUDINARY_NAME`, `CLOUDINARY_KEY`, and `CLOUDINARY_SECRET` in the
 backend project's Vercel environment settings for image uploads. Vercel's
 serverless filesystem is read-only, so uploaded images are stored in Cloudinary
 and their secure URLs are saved in the database.
+Before deploying backend code that changes the Prisma schema, apply committed
+migrations to the configured production database with
+`npm run prisma:migrate:deploy`.
 
 Useful commands:
 
