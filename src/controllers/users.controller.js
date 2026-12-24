@@ -1,7 +1,7 @@
 const bcrypt = require("bcrypt");
-const wrapper = require("../helpers/wrapper");
-const parsePagination = require("../helpers/pagination");
-const respondError = require("../helpers/respondError");
+const wrapper = require("../utils/wrapper");
+const parsePagination = require("../utils/pagination");
+const respondError = require("../utils/respondError");
 const { deleteStoredImage, uploadImage } = require("../services/imageStorage");
 const {
   getProfile,
@@ -11,7 +11,7 @@ const {
   EditUser,
   EditProfile,
   deleteUser,
-} = require("../repo/R_users");
+} = require("../repositories/users.repository");
 
 function validEmail(email) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);

@@ -1,6 +1,6 @@
-const wrapper = require("../helpers/wrapper");
-const parsePagination = require("../helpers/pagination");
-const respondError = require("../helpers/respondError");
+const wrapper = require("../utils/wrapper");
+const parsePagination = require("../utils/pagination");
+const respondError = require("../utils/respondError");
 const {
   getAllTransactions,
   getCountTransactions,
@@ -10,7 +10,7 @@ const {
   getHistory,
   updateTransactionStatus,
   getDashboardReport: loadDashboardReport,
-} = require("../repo/R_transaction");
+} = require("../repositories/transaction.repository");
 const {
   createSnapTransaction,
   getTransactionStatus,

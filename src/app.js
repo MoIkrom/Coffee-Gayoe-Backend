@@ -5,7 +5,7 @@ const path = require("path");
 const morgan = require("morgan");
 const cors = require("cors");
 const multer = require("multer");
-const mainRouter = require("./routes/rt_main");
+const mainRouter = require("./routes/index");
 
 const app = express();
 

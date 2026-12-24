@@ -1,5 +1,5 @@
 const prisma = require("../config/prisma");
-const { revokeUserSessions } = require("../helpers/redisSessions");
+const { revokeUserSessions } = require("../utils/redisSessions");
 
 module.exports = {
   getAllUser: async (offset, limit) => {

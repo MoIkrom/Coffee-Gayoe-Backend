@@ -5,13 +5,13 @@ const {
   requestPasswordReset,
   resetPassword,
   refresh,
-} = require("../controllers/C_authentication");
-const isLogin = require("../middlewares/isLogin");
+} = require("../controllers/authentication.controller");
+const isAuthenticated = require("../middlewares/require-auth");
 
 authRouter.post("/", login);
 authRouter.post("/refresh", refresh);
 authRouter.post("/password-reset/request", requestPasswordReset);
 authRouter.post("/password-reset/confirm", resetPassword);
-authRouter.delete("/", isLogin(), logout);
+authRouter.delete("/", isAuthenticated(), logout);
 
 module.exports = authRouter;

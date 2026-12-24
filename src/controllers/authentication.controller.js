@@ -1,7 +1,7 @@
 const bcrypt = require("bcrypt");
 const crypto = require("crypto");
 const jwt = require("jsonwebtoken");
-const { getUserByEmail } = require("../repo/R_users");
+const { getUserByEmail } = require("../repositories/users.repository");
 const {
   logout,
   createToken,
@@ -12,10 +12,10 @@ const {
   hasRecentPasswordResetToken,
   isPasswordResetTokenValid,
   resetPassword: updatePasswordWithResetToken,
-} = require("../repo/R_authentication");
-const { sendPasswordResetEmail } = require("../helpers/mail");
-const wrapper = require("../helpers/wrapper");
-const respondError = require("../helpers/respondError");
+} = require("../repositories/authentication.repository");
+const { sendPasswordResetEmail } = require("../utils/mail");
+const wrapper = require("../utils/wrapper");
+const respondError = require("../utils/respondError");
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 

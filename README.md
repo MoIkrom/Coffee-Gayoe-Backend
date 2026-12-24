@@ -13,6 +13,18 @@ PostgreSQL, and Redis for authenticated sessions.
 - Cloudinary image storage for deployed uploads; local uploads remain available
   during development
 
+## Source structure
+
+- `src/config` contains database, Redis, and upload configuration.
+- `src/routes` defines API endpoints and mounts them from `index.js`.
+- `src/controllers` handles HTTP requests; `src/repositories` contains data
+  access.
+- `src/middlewares` contains authentication and role checks.
+- `src/services` contains integrations such as Midtrans and image storage;
+  `src/utils` contains shared helpers.
+- `prisma`, `scripts`, and `tests` hold database schema/migrations, maintenance
+  commands, and automated checks.
+
 ## Requirements
 
 - Node.js 18.18 or later

@@ -1,20 +1,25 @@
 const promoRouter = require("express").Router();
-const isLogin = require("../middlewares/isLogin");
-const allowedRole = require("../middlewares/M_allowedRole");
-const promoController = require("../controllers/C_promo");
+const isAuthenticated = require("../middlewares/require-auth");
+const allowedRole = require("../middlewares/allow-role");
+const promoController = require("../controllers/promo.controller");
 
 promoRouter.get("/", promoController.getAll);
 promoRouter.get("/:id", promoController.getById);
-promoRouter.post("/", isLogin(), allowedRole("admin"), promoController.create);
+promoRouter.post(
+  "/",
+  isAuthenticated(),
+  allowedRole("admin"),
+  promoController.create
+);
 promoRouter.patch(
   "/:id",
-  isLogin(),
+  isAuthenticated(),
   allowedRole("admin"),
   promoController.update
 );
 promoRouter.delete(
   "/:id",
-  isLogin(),
+  isAuthenticated(),
   allowedRole("admin"),
   promoController.delete
 );

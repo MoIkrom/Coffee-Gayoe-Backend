@@ -1,7 +1,7 @@
 const express = require("express");
 const productRouter = express.Router();
-const isLogin = require("../middlewares/isLogin");
-const allowedRole = require("../middlewares/M_allowedRole");
+const isAuthenticated = require("../middlewares/require-auth");
+const allowedRole = require("../middlewares/allow-role");
 const upload = require("../config/multerConfig");
 
 const {
@@ -10,23 +10,28 @@ const {
   editProduct,
   getProductbyId,
   deleteProduct,
-} = require("../controllers/C_product");
+} = require("../controllers/product.controller");
 
 productRouter.get("/", getAllProduct);
 productRouter.post(
   "/",
-  isLogin(),
+  isAuthenticated(),
   allowedRole("admin"),
   upload.single("image"),
   createProduct
 );
 productRouter.put(
   "/:id",
-  isLogin(),
+  isAuthenticated(),
   allowedRole("admin"),
   upload.single("image"),
   editProduct
 );
 productRouter.get("/:id", getProductbyId);
-productRouter.delete("/:id", isLogin(), allowedRole("admin"), deleteProduct);
+productRouter.delete(
+  "/:id",
+  isAuthenticated(),
+  allowedRole("admin"),
+  deleteProduct
+);
 module.exports = productRouter;

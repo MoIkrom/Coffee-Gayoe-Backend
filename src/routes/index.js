@@ -2,12 +2,12 @@ const express = require("express");
 
 const mainRouter = express.Router();
 
-const productRouter = require("./rt_product");
-const authRouter = require("./rt_authentication");
-const transactionRouter = require("./rt_transaction");
-const usersRouter = require("./rt_users");
-const cartRouter = require("./rt_cart");
-const promoRouter = require("./rt_promo");
+const productRouter = require("./product.routes");
+const authRouter = require("./authentication.routes");
+const transactionRouter = require("./transaction.routes");
+const usersRouter = require("./users.routes");
+const cartRouter = require("./cart.routes");
+const promoRouter = require("./promo.routes");
 const prefix = "/api/v1";
 
 mainRouter.use(`${prefix}/product`, productRouter);

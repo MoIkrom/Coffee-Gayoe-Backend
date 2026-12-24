@@ -3,12 +3,12 @@ const http = require("http");
 const app = require("../index");
 
 const routeModules = {
-  auth: require("../src/routes/rt_authentication"),
-  users: require("../src/routes/rt_users"),
-  products: require("../src/routes/rt_product"),
-  transactions: require("../src/routes/rt_transaction"),
-  cart: require("../src/routes/rt_cart"),
-  promos: require("../src/routes/rt_promo"),
+  auth: require("../src/routes/authentication.routes"),
+  users: require("../src/routes/users.routes"),
+  products: require("../src/routes/product.routes"),
+  transactions: require("../src/routes/transaction.routes"),
+  cart: require("../src/routes/cart.routes"),
+  promos: require("../src/routes/promo.routes"),
 };
 const midtrans = require("../src/services/midtrans");
 

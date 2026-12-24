@@ -1,6 +1,6 @@
-const wrapper = require("../helpers/wrapper");
-const parsePagination = require("../helpers/pagination");
-const respondError = require("../helpers/respondError");
+const wrapper = require("../utils/wrapper");
+const parsePagination = require("../utils/pagination");
+const respondError = require("../utils/respondError");
 const { deleteStoredImage, uploadImage } = require("../services/imageStorage");
 const {
   getAllProduct,
@@ -9,7 +9,7 @@ const {
   editProduct,
   getProductbyId,
   deleteProduct,
-} = require("../repo/R_product");
+} = require("../repositories/product.repository");
 
 function validPrice(value) {
   return (

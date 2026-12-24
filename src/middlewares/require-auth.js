@@ -1,5 +1,5 @@
 const jwt = require("jsonwebtoken");
-const { isSessionValid } = require("../helpers/redisSessions");
+const { isSessionValid } = require("../utils/redisSessions");
 
 module.exports = () => async (req, res, next) => {
   const token = req.header("x-access-token");

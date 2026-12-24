@@ -5,7 +5,7 @@ const {
   rotateSession,
   revokeUserSessions,
   isSessionValid,
-} = require("../helpers/redisSessions");
+} = require("../utils/redisSessions");
 
 module.exports = {
   logout: (sessionId, userId) => revokeSession(sessionId, userId),

@@ -1,6 +1,6 @@
-const wrapper = require("../helpers/wrapper");
-const respondError = require("../helpers/respondError");
-const promoRepo = require("../repo/R_promo");
+const wrapper = require("../utils/wrapper");
+const respondError = require("../utils/respondError");
+const promoRepo = require("../repositories/promo.repository");
 
 function validDate(value) {
   return (
