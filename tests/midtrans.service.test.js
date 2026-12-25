@@ -134,7 +134,7 @@ test("rejects a Snap response with a non-Midtrans redirect URL", async (t) => {
     if (originalServerKey === undefined) delete process.env.SERVER_KEY_MIDTRANS;
     else process.env.SERVER_KEY_MIDTRANS = originalServerKey;
     if (originalProduction === undefined)
-      delete process.env.MIDTRANS_IS_PRODUCTION;
+      delete process.env. ;
     else process.env.MIDTRANS_IS_PRODUCTION = originalProduction;
     if (originalFrontendUrl === undefined) delete process.env.FRONTEND_URL;
     else process.env.FRONTEND_URL = originalFrontendUrl;
