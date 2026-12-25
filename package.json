@@ -9,7 +9,7 @@
   "scripts": {
     "start": "node index.js",
     "dev": "npx nodemon index.js",
-    "postinstall": "patch-package",
+    "postinstall": "prisma generate && patch-package",
     "lint": "eslint src tests",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",

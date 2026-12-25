@@ -115,6 +115,9 @@ The included `vercel.json` routes requests to the Express handler exported by
 `Welcome to Coffee Gayoe API`. Configure the required environment variables in
 Vercel Project Settings rather than uploading or committing `.env`. The welcome
 route does not need a database or Redis connection; API routes that use them do.
+Prisma Client is generated from `prisma/schema.prisma` during dependency
+installation. Redeploy after schema changes so the deployed client includes
+the current model fields.
 Configure `CLOUDINARY_NAME`, `CLOUDINARY_KEY`, and `CLOUDINARY_SECRET` in the
 backend project's Vercel environment settings for image uploads. Vercel's
 serverless filesystem is read-only, so uploaded images are stored in Cloudinary
